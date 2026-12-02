@@ -1,0 +1,130 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { useCallback, useEffect, useState } from 'react';
+import { Building2, ChevronRight, ClipboardCheck, Files, FileStack, History, ListChecks, LogOut, MessageSquarePlus, Plus, RefreshCw, Users } from 'lucide-react';
+import { authClient, command, request } from '@/lib/client';
+import { audience, has, type WorkspaceData } from '@/lib/model';
+import { CompanyPanel, PlatformPanel } from './admin';
+import { DocumentDetail, Library, UploadDialog, type Act } from './library';
+import { Audit, Compliance, ReviewQueue, Suggestions } from './reports';
+import { dateLabel, short } from './ui';
+
+const tabs = [
+  { id: 'library', label: 'Document library', Icon: FileStack, subtitle: 'Browse published documents and manage their versions.' },
+  { id: 'review', label: 'Review queue', Icon: ListChecks, subtitle: 'Review drafts, publish approved versions, and track upcoming review dates.' },
+  { id: 'compliance', label: 'Acknowledgements', Icon: ClipboardCheck, subtitle: 'Track who has acknowledged the current version.' },
+  { id: 'suggestions', label: 'Policy suggestions', Icon: MessageSquarePlus, subtitle: '' },
+  { id: 'audit', label: 'Audit trail', Icon: History, subtitle: 'Search the 200 most recent actions in your workspace.' },
+  { id: 'settings', label: 'Company settings', Icon: Users, subtitle: '' },
+] as const;
+
+export function Workspace() {
+  const router = useRouter();
+  const [tab, setTab] = useState<typeof tabs[number]['id']>('library');
+  const [data, setData] = useState<WorkspaceData | null>(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [detail, setDetail] = useState<{ id: string; versionId?: string }>();
+  const [uploading, setUploading] = useState<string | true>();
+  const [refreshing, setRefreshing] = useState(false);
+  const load = useCallback(async () => {
+    const response = await request('/api/workspace');
+    setData(await response.json());
+  }, []);
+  const refresh = useCallback(async () => {
+    setRefreshing(true); setNotice('');
+    try { await load(); } catch { setNotice('The workspace could not refresh. Try again.'); }
+    finally { setRefreshing(false); }
+  }, [load]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    authClient().then((auth) => {
+      if (disposed) return;
+      unsubscribe = onAuthStateChanged(auth, async (account) => {
+        if (!account) { setData(null); router.replace('/login'); return; }
+        setLoading(true); setError('');
+        try { await load(); }
+        catch (e) { if (!disposed) setError(e instanceof Error ? e.message : 'The workspace is unavailable.'); }
+        finally { if (!disposed) setLoading(false); }
+      });
+    }).catch((e) => { if (!disposed) { setError(e.message); setLoading(false); } });
+    return () => { disposed = true; unsubscribe?.(); };
+  }, [load, router]);
+
+  const act: Act = async (action, body) => {
+    const result = await command(action, body);
+    if (action !== 'compare') {
+      try { await load(); } catch { setNotice('Your change was saved. Refresh to see the latest data.'); }
+    }
+    return result as never;
+  };
+  const leave = async () => { try { await signOut(await authClient()); } finally { router.replace('/login'); } };
+  const open = (id: string, versionId?: string) => setDetail({ id, versionId });
+
+  if (!data || error) return <main className="auth-page"><Link className="brand auth-brand" href="/"><span><Files size={20}/></span>DVC</Link>
+    <div className="auth-card"><h1>{loading ? 'Opening workspace' : 'Workspace unavailable'}</h1>
+    {error && <div className="error" role="alert">{error}</div>}{!loading && <button className="button secondary" onClick={leave}>Return to sign in</button>}</div></main>;
+
+  const platform = data.person.platform;
+  const canManage = has(data.person, 'admin');
+  const canReview = has(data.person, 'author', 'reviewer', 'publisher');
+  const selected = tabs.find((item) => item.id === tab) || tabs[0];
+  const activeDocuments = data.documents.filter((doc) => !doc.archived);
+  const published = activeDocuments.filter((doc) => doc.publishedId);
+  const activeIds = new Set(activeDocuments.map((doc) => doc._id));
+  const inReview = data.versions.filter((version) => activeIds.has(version.documentId) && version.status === 'IN_REVIEW').length;
+  const acknowledgements = published.filter((doc) => doc.acknowledge && audience(data.person, doc)
+    && !data.acknowledgements.some((ack) => ack.versionId === doc.publishedId && ack.userId === data.person._id)).length;
+  const document = detail && data.documents.find((item) => item._id === detail.id);
+  const revisionDocument = typeof uploading === 'string' ? data.documents.find((item) => item._id === uploading) : undefined;
+
+  return <div className="app-shell">
+    <aside className="sidebar">
+      <Link className="brand" href="/"><span><Files size={20}/></span>DVC</Link>
+      <div className="workspace-label"><small>Workspace</small><strong>{data.company?.name || 'Platform administration'}</strong></div>
+      <nav aria-label="Workspace navigation">
+        {platform ? <button className="nav-selected"><Building2 size={18}/> Clients</button> : tabs
+          .filter(({ id }) => (id !== 'review' || canReview) && (!['audit', 'settings'].includes(id) || canManage))
+          .map(({ id, label, Icon }) => <button key={id} aria-current={tab === id ? 'page' : undefined} className={tab === id ? 'nav-selected' : ''}
+            onClick={() => setTab(id)}><Icon size={18}/><span>{label}</span>{id === 'review' && inReview > 0 && <small>{inReview}</small>}</button>)}
+      </nav>
+      <div className="sidebar-bottom"><span className="avatar">{short(data.person.name)}</span><div><strong>{data.person.name}</strong><small>{platform ? 'Platform administrator' : canManage ? 'Company administrator' : data.person.email}</small></div>
+        <button type="button" className="icon-button" onClick={leave} aria-label="Sign out"><LogOut size={17}/></button></div>
+    </aside>
+    <div className="workspace-main">
+      <header className="topbar"><div><span>{platform ? 'Platform' : data.company?.name}</span><ChevronRight size={15}/><strong>{platform ? 'Clients' : selected.label}</strong></div>
+        <button type="button" className="button secondary" onClick={refresh} disabled={refreshing}><RefreshCw size={15}/> {refreshing ? 'Refreshing…' : 'Refresh'}</button></header>
+      <main className="workspace-content">
+        {notice && <div className="notice" role="status">{notice}</div>}
+        {platform ? <PlatformPanel data={data} act={act}/> : <>
+          <div className="page-heading"><div><p className="eyebrow">Document workspace</p><h1>{selected.label}</h1>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+          {tab === 'library' && has(data.person, 'author') && <button className="button primary" onClick={() => setUploading(true)}><Plus size={18}/> New document</button>}</div>
+          {tab === 'library' && <>
+            <div className="summary-grid">
+              <div><span className="feature-icon"><Files size={18}/></span><div><small>Available documents</small><strong>{activeDocuments.length}</strong></div></div>
+              <div><span className="feature-icon green"><ClipboardCheck size={18}/></span><div><small>Published</small><strong>{published.length}</strong></div></div>
+              <div><span className="feature-icon amber"><ListChecks size={18}/></span><div><small>{canReview ? 'In review' : 'My outstanding acknowledgements'}</small><strong>{canReview ? inReview : acknowledgements}</strong></div></div>
+            </div>
+            <Library data={data} open={open}/>
+          </>}
+          {tab === 'review' && canReview && <ReviewQueue data={data} open={open}/>}
+          {tab === 'compliance' && <Compliance data={data} open={open} act={act}/>}
+          {tab === 'suggestions' && <Suggestions data={data} act={act}/>}
+          {tab === 'audit' && canManage && <Audit data={data}/>}
+          {tab === 'settings' && canManage && <CompanyPanel data={data} act={act}/>}
+          <footer className="workspace-footer">Document Version Control <span>·</span> {dateLabel(new Date().toISOString())}</footer>
+        </>}
+      </main>
+    </div>
+    {document && !uploading && <DocumentDetail key={`${document._id}:${detail?.versionId || ''}`} data={data} doc={document}
+      initialVersionId={detail?.versionId} close={() => setDetail(undefined)} revision={() => setUploading(document._id)} act={act} refresh={refresh}/>}
+    {uploading && <UploadDialog data={data} document={revisionDocument} close={() => setUploading(undefined)}
+      saved={(id) => { setUploading(undefined); setDetail({ id }); void refresh(); }}/>}
+  </div>;
+}
