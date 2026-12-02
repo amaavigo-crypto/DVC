@@ -1,7 +1,11 @@
 node_modules/
-.next/
-out/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
 .env*
 !.env.example
-*.tsbuildinfo
-next-env.d.ts
+migration-password-links.csv
+*service-account*.json
+hr.json
