@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { has, roles, seesVersion, type Acknowledgement, type AuditEvent, type Company, type Department, type DocumentRecord, type Person, type Role, type Suggestion, type Version, type WorkspaceData } from './model';
-import { HttpError, audit, clerkApi, id, invitation, now, text, transaction, type Context } from './server';
+import { has, roles, seesVersion, type Acknowledgement, type AuditEvent, type Company, type Department, type DocumentRecord, type Identity, type Person, type Role, type Suggestion, type Version, type WorkspaceData } from './model';
+import { HttpError, audit, createFirebaseUser, firebaseAdmin, id, identityProvider, invitation, now, text, transaction, type Context } from './server';
 
 export function tenant(ctx: Context) {
   if (!ctx.company || ctx.person.platform) throw new HttpError(403, 'This action requires a company workspace.');
@@ -22,15 +22,7 @@ function inputRoles(value: unknown) {
 export async function workspace(ctx: Context): Promise<WorkspaceData> {
   const { db, person } = ctx;
   const base = { person, documents: [], versions: [], people: [], departments: [], acknowledgements: [], audit: [], suggestions: [] };
-  if (person.platform) {
-    const companies = await db.collection<Company>('companies').find().sort({ createdAt: -1 }).toArray();
-    const pending = await db.collection<Person>('people').find({
-      _id: { $in: companies.flatMap(({ initialAdminId }) => initialAdminId ? [initialAdminId] : []) },
-      active: true, roles: 'admin', invitationPending: true,
-    }).project<{ _id: string }>({ _id: 1 }).toArray();
-    const pendingIds = new Set(pending.map(({ _id }) => _id));
-    return { ...base, companies: companies.map((company) => ({ ...company, pendingAdminInvite: pendingIds.has(company.initialAdminId || '') })) };
-  }
+  if (person.platform) return { ...base, companies: await db.collection<Company>('companies').find().sort({ createdAt: -1 }).toArray() };
 
   const companyId = tenant(ctx);
   const fullDirectory = has(person, 'admin', 'author', 'reviewer', 'publisher');
@@ -64,17 +56,22 @@ function emailOf(value: unknown) {
 
 async function provision(ctx: Context, name: string, email: string, company: Company, personRoles: Role[], departmentId: string | null, createCompany: boolean) {
   if (await ctx.db.collection<Person>('people').findOne({ email })) throw new HttpError(409, 'That email already has a DVC account.');
-  clerkApi();
-  const person: Person = {
-    _id: id(), name, email, companyId: company._id, roles: personRoles, departmentId, active: true, platform: false,
-    invitationPending: true,
-  };
-  await transaction(ctx, async (session) => {
-    if (createCompany) await ctx.db.collection<Company>('companies').insertOne({ ...company, initialAdminId: person._id }, { session });
-    await ctx.db.collection<Person>('people').insertOne(person, { session });
-    await audit(ctx, createCompany ? 'CLIENT_CREATED' : 'USER_INVITED', createCompany ? company.name : email, name, session, company._id);
-  });
-  return invitation(person);
+  const user = await createFirebaseUser(email, name);
+  const person: Person = { _id: id(), name, email, companyId: company._id, roles: personRoles, departmentId, active: true, platform: false };
+  try {
+    await transaction(ctx, async (session) => {
+      if (createCompany) await ctx.db.collection<Company>('companies').insertOne(company, { session });
+      await ctx.db.collection<Person>('people').insertOne(person, { session });
+      await ctx.db.collection<Identity>('identities').insertOne({ _id: id(), provider: identityProvider(), subject: user.uid, userId: person._id }, { session });
+      await audit(ctx, createCompany ? 'CLIENT_CREATED' : 'USER_INVITED', createCompany ? company.name : email, name, session, company._id);
+    });
+  } catch (error) {
+    // If MongoDB cannot confirm the commit outcome, leave the identity intact until the record can be checked.
+    const confirmed = await ctx.db.collection<Person>('people').findOne({ _id: person._id }).catch(() => undefined);
+    if (confirmed === null) await firebaseAdmin().deleteUser(user.uid).catch(() => console.error('[DVC] Firebase cleanup failed for', user.uid));
+    if (!confirmed) throw error;
+  }
+  return invitation(email, company.name);
 }
 
 export async function newCompany(ctx: Context, data: Record<string, unknown>) {
@@ -111,20 +108,8 @@ export async function invitePerson(ctx: Context, data: Record<string, unknown>) 
 export async function resendInvite(ctx: Context, data: Record<string, unknown>) {
   const companyId = admin(ctx);
   const person = await ctx.db.collection<Person>('people').findOne({ _id: text(data.userId, 100, 'User'), companyId, active: true });
-  if (!person || person.platform || !person.invitationPending) throw new HttpError(404, 'No pending invitation for this user.');
-  return invitation(person, true);
-}
-
-export async function resendCompanyInvite(ctx: Context, data: Record<string, unknown>) {
-  platform(ctx);
-  const companyId = text(data.companyId, 100, 'Company');
-  const company = await ctx.db.collection<Company>('companies').findOne({ _id: companyId, active: true });
-  if (!company?.initialAdminId) throw new HttpError(404, 'No pending administrator invitation for this company.');
-  const person = await ctx.db.collection<Person>('people').findOne({
-    _id: company.initialAdminId, companyId, platform: false, active: true, roles: 'admin', invitationPending: true,
-  });
-  if (!person) throw new HttpError(404, 'No pending administrator invitation for this company.');
-  return invitation(person, true);
+  if (!person || person.platform) throw new HttpError(404, 'Active company user not found.');
+  return invitation(person.email, ctx.company!.name);
 }
 
 export async function changePerson(ctx: Context, data: Record<string, unknown>) {

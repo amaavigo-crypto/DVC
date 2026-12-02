@@ -2,28 +2,30 @@
   "name": "dvc",
   "version": "0.1.0",
   "private": true,
-  "engines": {
-    "node": ">=22"
-  },
+  "engines": { "node": ">=22" },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "check": "next typegen && tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "bootstrap": "node --env-file-if-exists=.env.local --import tsx scripts/bootstrap.ts"
+    "bootstrap": "node --env-file-if-exists=.env.local --import tsx scripts/bootstrap.ts",
+    "migrate:firebase": "node --env-file-if-exists=.env.local --import tsx scripts/migrate-firebase.ts"
   },
   "dependencies": {
     "diff": "^8.0.2",
+    "firebase": "^12.8.0",
+    "firebase-admin": "^13.6.0",
     "lucide-react": "^0.577.0",
     "mongodb": "^6.21.0",
     "next": "^16.1.6",
+    "nodemailer": "^8.0.3",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4",
-    "@clerk/nextjs": "^7.0.0"
+    "react-dom": "^19.2.4"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
+    "@types/nodemailer": "^7.0.11",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "tsx": "^4.21.0",

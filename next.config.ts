@@ -2,7 +2,7 @@ import type { NextConfig } from 'next';
 
 const config: NextConfig = {
   poweredByHeader: false,
-  serverExternalPackages: ['mongodb'],
+  serverExternalPackages: ['firebase-admin', 'mongodb', 'nodemailer'],
 };
 
 export default config;

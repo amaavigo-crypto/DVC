@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { states, type Person, type Role, type Status } from '@/lib/model';
 
@@ -29,9 +29,14 @@ export const dateLabel = (date: string) => date
 export const findPerson = (people: Person[], id: string) => people.find((p) => p._id === id)?.name || 'Former member';
 export const short = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
 
-export function InviteResult({ result }: { result: { sent?: boolean } }) {
+export function InviteResult({ result }: { result: { sent?: boolean; link?: string; unavailable?: boolean } }) {
+  const [copied, setCopied] = useState(false);
   return <div className={result.sent ? 'success' : 'notice'} role="status">
-    {result.sent ? 'Clerk sent the invitation email.' : 'Clerk could not send the invitation. Use Resend invitation to try again.'}
+    {result.sent ? 'The invitation email was sent.' : result.link ? <>
+      <p>The invitation email was unavailable. Share this password setup link privately with the recipient.</p>
+      <label>Invitation link<input value={result.link} readOnly onFocus={(e) => e.currentTarget.select()}/></label>
+      <button type="button" className="button secondary" onClick={() => navigator.clipboard.writeText(result.link!).then(() => setCopied(true)).catch(() => undefined)}>{copied ? 'Copied' : 'Copy link'}</button>
+    </> : 'The account was created. The recipient can use Forgot password on the DVC sign-in page.'}
   </div>;
 }
 

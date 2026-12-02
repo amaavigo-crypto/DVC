@@ -1,5 +1,4 @@
-import { clerkApi, database, id, identityProvider } from '../lib/server';
-import { verifiedPrimaryEmail } from '../lib/identity';
+import { database, firebaseAdmin, id, identityProvider, invitation } from '../lib/server';
 import type { Identity, Person } from '../lib/model';
 
 async function bootstrap() {
@@ -20,26 +19,27 @@ async function bootstrap() {
     ]);
     const email = process.env.DVC_PLATFORM_ADMIN_EMAIL?.trim().toLowerCase();
     if (!email) { console.log('Database indexes are ready.'); return; }
-    const matches = await clerkApi().users.getUserList({ emailAddress: [email], limit: 2 });
-    const accounts = matches.data.filter((candidate) => verifiedPrimaryEmail(candidate) === email);
-    if (accounts.length !== 1) throw new Error('Create exactly one Clerk user with this verified primary email before bootstrapping.');
-    const [account] = accounts;
+    const account = await firebaseAdmin().getUserByEmail(email);
     const people = db.collection<Person>('people');
     const identities = db.collection<Identity>('identities');
     await client.withSession((session) => session.withTransaction(async () => {
-      const identity = await identities.findOne({ provider: identityProvider, subject: account.id }, { session });
+      const identity = await identities.findOne({ provider: identityProvider(), subject: account.uid }, { session });
       const existing = await people.findOne({ email }, { session });
-      if (identity) {
-        if (!existing?.platform || identity.userId !== existing._id) throw new Error('This identity is already linked to a company.');
+      if (identity || existing) {
+        if (existing?.platform && !identity) throw new Error('This platform administrator already exists in DVC. Run npm run migrate:firebase -- --email with the administrator email to link Firebase.');
+        if (!existing?.platform || identity?.userId !== existing._id) throw new Error('This identity is already linked to another DVC account.');
         return;
       }
-      if (existing && !existing.platform) throw new Error('This email is already assigned to a company.');
-      const userId = existing?._id || id();
-      if (!existing) await people.insertOne({ _id: userId, name: [account.firstName, account.lastName].filter(Boolean).join(' ') || 'Platform administrator',
-        email, platform: true, active: true, companyId: null, roles: [], departmentId: null }, { session });
-      await identities.insertOne({ _id: id(), provider: identityProvider, subject: account.id, userId }, { session });
+      const userId = id();
+      await people.insertOne({ _id: userId, name: account.displayName || 'Platform administrator', email,
+        platform: true, active: true, companyId: null, roles: [], departmentId: null }, { session });
+      await identities.insertOne({ _id: id(), provider: identityProvider(), subject: account.uid, userId }, { session });
     }));
     console.log('Database indexes and platform administrator are ready.');
+    if (process.env.DVC_BOOTSTRAP_INVITE === 'true') {
+      const invite = await invitation(email, 'platform administration');
+      console.log(invite.sent ? 'Invitation emailed.' : 'Use Forgot password at /login to set the platform administrator password.');
+    }
   } finally { await client.close(); }
 }
 

@@ -2,8 +2,8 @@ export const roles = ['admin', 'author', 'reviewer', 'publisher', 'reader'] as c
 export type Role = typeof roles[number];
 export const categories = ['Policy', 'SOP', 'Form', 'Template', 'Manual', 'Notice', 'Checklist', 'Offer Letter', 'Appointment Letter', 'Employee Document', 'Training Material', 'Other'] as const;
 
-export interface Company { _id: string; name: string; active: boolean; createdAt: string; initialAdminId?: string }
-export interface Person { _id: string; name: string; email: string; platform: boolean; companyId: string | null; roles: Role[]; departmentId: string | null; active: boolean; invitationPending?: boolean }
+export interface Company { _id: string; name: string; active: boolean; createdAt: string }
+export interface Person { _id: string; name: string; email: string; platform: boolean; companyId: string | null; roles: Role[]; departmentId: string | null; active: boolean }
 export interface Department { _id: string; companyId: string; name: string }
 export interface Identity { _id: string; provider: string; subject: string; userId: string }
 
@@ -72,6 +72,6 @@ export function incrementVersion(previous: string | undefined, kind: 'minor' | '
 }
 
 export interface WorkspaceData {
-  person: Person; company?: Company; companies?: (Company & { pendingAdminInvite?: boolean })[]; documents: DocumentRecord[]; versions: Version[];
+  person: Person; company?: Company; companies?: Company[]; documents: DocumentRecord[]; versions: Version[];
   people: Person[]; departments: Department[]; acknowledgements: Acknowledgement[]; audit: AuditEvent[]; suggestions: Suggestion[];
 }
