@@ -5,7 +5,7 @@ import { roles, type Company, type Person, type WorkspaceData } from '@/lib/mode
 import type { Act } from './library';
 import { dateLabel, Empty, InviteResult, labels, Modal } from './ui';
 
-type Invite = { sent?: boolean; link?: string; unavailable?: boolean };
+type Invite = { sent?: boolean };
 
 function AdminForm({ title, submitLabel, close, submit, children }: {
   title: string; submitLabel: string; close: () => void; submit: (values: FormData) => Promise<Invite | void>; children: ReactNode;
@@ -34,6 +34,7 @@ function AdminForm({ title, submitLabel, close, submit, children }: {
 export function PlatformPanel({ data, act }: { data: WorkspaceData; act: Act }) {
   const [adding, setAdding] = useState(false);
   const [changing, setChanging] = useState<Company | null>(null);
+  const [inviting, setInviting] = useState<Company | null>(null);
   const companies = data.companies || [];
   return <>
     <div className="page-heading"><div><p className="eyebrow">Platform administration</p><h1>Client companies</h1><p>Create client workspaces and manage access.</p></div>
@@ -41,7 +42,10 @@ export function PlatformPanel({ data, act }: { data: WorkspaceData; act: Act }) 
     <section className="panel">
       {companies.length ? <div className="table-wrap"><table><thead><tr><th>Company</th><th>Access</th><th>Created</th><th>Actions</th></tr></thead><tbody>
         {companies.map((company) => <tr key={company._id}><td><strong>{company.name}</strong></td><td><span className={`badge ${company.active ? 'published' : 'rejected'}`}>{company.active ? 'Active' : 'Suspended'}</span></td>
-          <td>{dateLabel(company.createdAt)}</td><td><button className="button secondary" onClick={() => setChanging(company)}>{company.active ? 'Suspend' : 'Reactivate'}</button></td></tr>)}
+          <td>{dateLabel(company.createdAt)}</td><td><div className="inline-actions">
+            <button className="button secondary" onClick={() => setChanging(company)}>{company.active ? 'Suspend' : 'Reactivate'}</button>
+            {company.active && company.pendingAdminInvite && <button className="text-button" onClick={() => setInviting(company)}>Resend invitation</button>}
+          </div></td></tr>)}
       </tbody></table></div> : <Empty title="No clients yet">Add a company and invite its first administrator.</Empty>}
     </section>
     {adding && <AdminForm title="Add client" submitLabel="Create client" close={() => setAdding(false)} submit={(form) => act<Invite>('createCompany', Object.fromEntries(form))}>
@@ -49,6 +53,8 @@ export function PlatformPanel({ data, act }: { data: WorkspaceData; act: Act }) 
       <label>Administrator name<input name="adminName" required maxLength={120}/></label>
       <label>Administrator email<input name="email" type="email" required maxLength={254}/></label>
     </AdminForm>}
+    {inviting && <AdminForm title="Resend administrator invitation" submitLabel="Send invitation" close={() => setInviting(null)}
+      submit={() => act<Invite>('resendCompanyInvite', { companyId: inviting._id })}><p>Send a new invitation to the first administrator of {inviting.name}.</p></AdminForm>}
     {changing && <AdminForm title={changing.active ? 'Suspend client' : 'Reactivate client'} submitLabel={changing.active ? 'Suspend client' : 'Reactivate client'}
       close={() => setChanging(null)} submit={async () => { await act('setCompany', { companyId: changing._id, active: !changing.active }); }}>
       <p>{changing.active ? `Suspend access to ${changing.name} for everyone in the company?` : `Restore workspace access for ${changing.name}?`}</p>
@@ -75,10 +81,10 @@ export function CompanyPanel({ data, act }: { data: WorkspaceData; act: Act }) {
       <table><thead><tr><th>User</th><th>Roles</th><th>Department</th><th>Access</th><th>Actions</th></tr></thead><tbody>
         {data.people.map((person) => <tr key={person._id}><td><strong>{person.name}</strong><small>{person.email}</small></td>
           <td>{person.roles.map((role) => labels[role]).join(', ')}</td><td>{data.departments.find((d) => d._id === person.departmentId)?.name || '—'}</td>
-          <td><span className={`badge ${person.active ? 'published' : 'rejected'}`}>{person.active ? 'Active' : 'Suspended'}</span></td>
+          <td><span className={`badge ${person.active ? 'published' : 'rejected'}`}>{person.active ? (person.invitationPending ? 'Invited' : 'Active') : 'Suspended'}</span></td>
           <td><div className="inline-actions">
             {person._id !== data.person._id && <button className="icon-button" aria-label={`Edit access for ${person.name}`} onClick={() => setEditing(person)}><Settings2 size={18}/></button>}
-            {person.active && person._id !== data.person._id && <button className="text-button" onClick={() => setInviting(person)}>Resend invite</button>}
+            {person.active && person.invitationPending && person._id !== data.person._id && <button className="text-button" onClick={() => setInviting(person)}>Resend invitation</button>}
           </div></td></tr>)}
       </tbody></table>
     </section>
@@ -97,6 +103,6 @@ export function CompanyPanel({ data, act }: { data: WorkspaceData; act: Act }) {
       {accessFields(editing)}<label className="check"><input type="checkbox" name="active" defaultChecked={editing.active}/> Active access</label>
     </AdminForm>}
     {inviting && <AdminForm title="Resend invitation" submitLabel="Send invitation" close={close}
-      submit={() => act<Invite>('resendInvite', { userId: inviting._id })}><p>Send password setup instructions to {inviting.email}.</p></AdminForm>}
+      submit={() => act<Invite>('resendInvite', { userId: inviting._id })}><p>Send an invitation to {inviting.email}.</p></AdminForm>}
   </>;
 }

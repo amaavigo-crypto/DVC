@@ -1,9 +1,8 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-import { applicationDefault, cert, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
+import { randomUUID } from 'node:crypto';
+import { auth, createClerkClient } from '@clerk/nextjs/server';
 import { GridFSBucket, MongoClient, type ClientSession, type Db } from 'mongodb';
-import nodemailer from 'nodemailer';
 import type { AuditEvent, Company, Identity, Person } from './model';
+import { invitationMatches } from './identity';
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -17,13 +16,12 @@ export function text(value: unknown, maximum: number, label: string, required = 
   return result;
 }
 
-export function firebaseAdmin() {
-  const projectId = process.env.FIREBASE_PROJECT_ID;
-  if (!projectId) throw new HttpError(503, 'Firebase Auth is not configured.');
-  const serviceAccount = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  const existing = getApps().find((app) => app.name === 'dvc');
-  const credential = serviceAccount ? cert(JSON.parse(serviceAccount)) : applicationDefault();
-  return getAuth(existing ?? initializeApp({ projectId, credential }, 'dvc'));
+export function clerkApi() {
+  const secretKey = process.env.CLERK_SECRET_KEY;
+  if (!secretKey || !process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY || !process.env.APP_URL) {
+    throw new HttpError(503, 'Clerk sign-in is not configured.');
+  }
+  return createClerkClient({ secretKey });
 }
 
 const globals = globalThis as typeof globalThis & { dvcMongo?: Promise<MongoClient> };
@@ -39,25 +37,50 @@ export async function database() {
 }
 
 export const bucket = (db: Db) => new GridFSBucket(db, { bucketName: 'documentFiles' });
-export const identityProvider = () => `firebase:${process.env.FIREBASE_PROJECT_ID}`;
+export const identityProvider = 'clerk';
 
-export async function actor(req: Request) {
-  const token = req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
-  if (!token) throw new HttpError(401, 'Sign in to continue.');
-  const auth = firebaseAdmin();
-  let subject: string;
-  try { subject = (await auth.verifyIdToken(token, true)).uid; }
-  catch { throw new HttpError(401, 'Your session has expired. Sign in again.'); }
+async function claimInvitation(db: Db, client: MongoClient, subject: string, clerk: ReturnType<typeof clerkApi>): Promise<Identity | null> {
+  const account = await clerk.users.getUser(subject);
+  const invitee = account.publicMetadata.dvcUserId;
+  if (typeof invitee !== 'string') return null;
+  const people = db.collection<Person>('people');
+  const identities = db.collection<Identity>('identities');
+  const person = await people.findOne({ _id: invitee, active: true, platform: false, invitationPending: true });
+  if (!person) return identities.findOne({ provider: identityProvider, subject });
+  if (!invitationMatches(person, account)) return null;
 
+  return transaction({ client }, async (session) => {
+    const claimed = await people.updateOne({ _id: person._id, active: true, platform: false, invitationPending: true },
+      { $set: { invitationPending: false } }, { session });
+    if (!claimed.modifiedCount) return identities.findOne({ provider: identityProvider, subject }, { session });
+    const identity = { _id: id(), provider: identityProvider, subject, userId: person._id };
+    await identities.insertOne(identity, { session });
+    return identity;
+  });
+}
+
+export function requireSameOrigin(request: Request) {
+  const appUrl = process.env.APP_URL;
+  if (!appUrl) throw new HttpError(503, 'The DVC application URL is not configured.');
+  if (request.headers.get('origin') !== new URL(appUrl).origin) throw new HttpError(403, 'Request origin is not allowed.');
+}
+
+export interface Context { client: MongoClient; db: Db; person: Person; company: Company | null }
+
+export async function actor(): Promise<Context> {
+  const clerk = clerkApi();
+  const session = await auth();
+  if (!session.userId) throw new HttpError(401, 'Sign in to continue.');
+  const subject = session.userId;
   const { client, db } = await database();
-  const identity = await db.collection<Identity>('identities').findOne({ provider: identityProvider(), subject });
+  const identity = await db.collection<Identity>('identities').findOne({ provider: identityProvider, subject }) ??
+    await claimInvitation(db, client, subject, clerk);
   const person = identity && await db.collection<Person>('people').findOne({ _id: identity.userId, active: true });
   if (!person) throw new HttpError(403, 'This account does not have an active DVC invitation.');
   const company = person.companyId ? await db.collection<Company>('companies').findOne({ _id: person.companyId, active: true }) : null;
   if (!person.platform && !company) throw new HttpError(403, 'Your company workspace is suspended.');
   return { client, db, person, company };
 }
-export type Context = Awaited<ReturnType<typeof actor>>;
 
 export async function transaction<T>(context: Pick<Context, 'client'>, callback: (session: ClientSession) => Promise<T>) {
   return context.client.withSession((session) => session.withTransaction(() => callback(session)));
@@ -69,28 +92,20 @@ export async function audit(context: Context, action: string, target: string, de
   }, { session });
 }
 
-export async function invitation(email: string, companyName: string) {
-  const appUrl = process.env.APP_URL;
-  let link: string;
+export async function invitation(person: Pick<Person, '_id' | 'email'>, resend = false) {
   try {
-    link = await firebaseAdmin().generatePasswordResetLink(email, appUrl ? { url: new URL('/login', appUrl).href } : undefined);
-  } catch { return { sent: false, unavailable: true }; }
-  if (!process.env.SMTP_URL) return { sent: false, link };
-  try {
-    const mail = nodemailer.createTransport(process.env.SMTP_URL, { connectionTimeout: 8000 });
-    await mail.sendMail({ from: process.env.MAIL_FROM || 'DVC <documents@example.com>', to: email,
-      subject: 'Your DVC workspace invitation',
-      text: `You have been invited to the ${companyName} DVC workspace. Set your password using this link:\n${link}` });
+    await clerkApi().invitations.createInvitation({
+      emailAddress: person.email,
+      redirectUrl: new URL('/accept-invite', process.env.APP_URL).href,
+      publicMetadata: { dvcUserId: person._id },
+      ignoreExisting: resend,
+      expiresInDays: 7,
+    });
     return { sent: true };
-  } catch { return { sent: false, link }; }
-}
-
-export async function createFirebaseUser(email: string, name: string) {
-  try {
-    return await firebaseAdmin().createUser({ email, displayName: name, password: randomBytes(32).toString('base64url') });
   } catch (error) {
-    if ((error as { code?: string }).code === 'auth/email-already-exists') throw new HttpError(409, 'That email already has a DVC account.');
-    throw error;
+    const status = (error as { status?: number }).status;
+    console.warn('[DVC] Clerk invitation could not be sent', status ?? '');
+    return { sent: false };
   }
 }
 

@@ -4,9 +4,9 @@ import { openFile } from '@/lib/documents';
 
 export const runtime = 'nodejs';
 
-export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const { version, stream } = await openFile(await actor(request), (await params).id);
+    const { version, stream } = await openFile(await actor(), (await params).id);
     const escaped = encodeURIComponent(version.fileName).replace(/['()*]/g, (value) => '%' + value.charCodeAt(0).toString(16));
     return new Response(Readable.toWeb(stream) as ReadableStream, {
       headers: {

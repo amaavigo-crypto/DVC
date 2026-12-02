@@ -1,9 +1,6 @@
 'use client';
 
-import { getApps, initializeApp, type FirebaseOptions } from 'firebase/app';
-import { getAuth } from 'firebase/auth';
-
-let configuration: Promise<{ firebase: FirebaseOptions; maxUploadBytes: number }> | undefined;
+let configuration: Promise<{ maxUploadBytes: number }> | undefined;
 export function config() {
   configuration ??= fetch('/api/config', { cache: 'no-store' }).then(async (response) => {
     if (!response.ok) throw new Error('The DVC configuration could not be loaded.');
@@ -12,20 +9,8 @@ export function config() {
   return configuration;
 }
 
-export async function authClient() {
-  const { firebase } = await config();
-  if (!firebase.apiKey || !firebase.projectId || !firebase.authDomain) throw new Error('DVC sign-in is not configured. Contact your administrator.');
-  const app = getApps().find(({ name }) => name === 'dvc') || initializeApp(firebase, 'dvc');
-  return getAuth(app);
-}
-
 export async function request(path: string, options: RequestInit = {}) {
-  const auth = await authClient();
-  const token = await auth.currentUser?.getIdToken();
-  if (!token) throw new Error('Sign in to continue.');
-  const headers = new Headers(options.headers);
-  headers.set('Authorization', `Bearer ${token}`);
-  const response = await fetch(path, { ...options, headers, cache: 'no-store' });
+  const response = await fetch(path, { ...options, credentials: 'same-origin', cache: 'no-store' });
   if (!response.ok) {
     const error = await response.json().catch(() => null);
     throw new Error(error?.error || `Request failed (${response.status}).`);

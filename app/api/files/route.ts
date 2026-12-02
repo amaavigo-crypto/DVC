@@ -1,11 +1,12 @@
-import { actor, apiError, HttpError } from '@/lib/server';
+import { actor, apiError, HttpError, requireSameOrigin } from '@/lib/server';
 import { uploadVersion } from '@/lib/documents';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
   try {
-    const ctx = await actor(request);
+    requireSameOrigin(request);
+    const ctx = await actor();
     const input = request.headers.get('x-dvc-metadata') || '';
     if (!input || input.length > 12_000) throw new HttpError(400, 'Upload metadata is missing or too large.');
     let metadata: Record<string, unknown>;

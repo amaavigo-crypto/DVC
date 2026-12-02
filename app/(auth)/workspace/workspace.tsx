@@ -2,10 +2,10 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { onAuthStateChanged, signOut } from 'firebase/auth';
+import { useAuth, useClerk } from '@clerk/nextjs';
 import { useCallback, useEffect, useState } from 'react';
 import { Building2, ChevronRight, ClipboardCheck, Files, FileStack, History, ListChecks, LogOut, MessageSquarePlus, Plus, RefreshCw, Users } from 'lucide-react';
-import { authClient, command, request } from '@/lib/client';
+import { command, request } from '@/lib/client';
 import { audience, has, type WorkspaceData } from '@/lib/model';
 import { CompanyPanel, PlatformPanel } from './admin';
 import { DocumentDetail, Library, UploadDialog, type Act } from './library';
@@ -23,6 +23,16 @@ const tabs = [
 
 export function Workspace() {
   const router = useRouter();
+  const { isLoaded, isSignedIn, userId } = useAuth();
+  const { signOut } = useClerk();
+  useEffect(() => {
+    if (isLoaded && !isSignedIn) router.replace('/login');
+  }, [isLoaded, isSignedIn, router]);
+  if (!isLoaded || !isSignedIn) return <main className="auth-page"><div className="auth-card"><h1>Opening workspace</h1></div></main>;
+  return <WorkspaceSession key={userId} leave={() => signOut({ redirectUrl: '/login' })}/>;
+}
+
+function WorkspaceSession({ leave }: { leave: () => Promise<void> }) {
   const [tab, setTab] = useState<typeof tabs[number]['id']>('library');
   const [data, setData] = useState<WorkspaceData | null>(null);
   const [error, setError] = useState('');
@@ -42,20 +52,13 @@ export function Workspace() {
   }, [load]);
 
   useEffect(() => {
-    let disposed = false;
-    let unsubscribe: (() => void) | undefined;
-    authClient().then((auth) => {
-      if (disposed) return;
-      unsubscribe = onAuthStateChanged(auth, async (account) => {
-        if (!account) { setData(null); router.replace('/login'); return; }
-        setLoading(true); setError('');
-        try { await load(); }
-        catch (e) { if (!disposed) setError(e instanceof Error ? e.message : 'The workspace is unavailable.'); }
-        finally { if (!disposed) setLoading(false); }
-      });
-    }).catch((e) => { if (!disposed) { setError(e.message); setLoading(false); } });
-    return () => { disposed = true; unsubscribe?.(); };
-  }, [load, router]);
+    const controller = new AbortController();
+    request('/api/workspace', { signal: controller.signal }).then((response) => response.json())
+      .then((value) => { if (!controller.signal.aborted) setData(value); })
+      .catch((e) => { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : 'The workspace is unavailable.'); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
 
   const act: Act = async (action, body) => {
     const result = await command(action, body);
@@ -64,7 +67,6 @@ export function Workspace() {
     }
     return result as never;
   };
-  const leave = async () => { try { await signOut(await authClient()); } finally { router.replace('/login'); } };
   const open = (id: string, versionId?: string) => setDetail({ id, versionId });
 
   if (!data || error) return <main className="auth-page"><Link className="brand auth-brand" href="/"><span><Files size={20}/></span>DVC</Link>

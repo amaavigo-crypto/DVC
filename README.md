@@ -1,16 +1,16 @@
 # DVC
 
-Document Version Control is a standalone Next.js App Router application. It uses its own Firebase Authentication project and MongoDB database. MongoDB holds company and document records. GridFS stores the original bytes of each revision.
+Document Version Control is a standalone Next.js App Router application. It uses its own Clerk application and MongoDB database. MongoDB holds company and document records. GridFS stores the original bytes of each revision.
 
 ## Run locally
 
 1. Use Node.js 22 or later and run `npm ci`.
-2. Copy `.env.example` to `.env.local`. Create a Firebase project for DVC, enable Email/Password, register a web app, and add the app hostname to Firebase Authorized domains. Set the service account or provide application default credentials to the server.
+2. Copy `.env.example` to `.env.local`. Create a Clerk application for DVC, enable email sign-in, and turn on invite-only sign-up. Fill in the Clerk publishable key, secret key, and `APP_URL`. Use the exact browser origin for `APP_URL`, including the port during local development.
 3. Set `MONGODB_URI` to a MongoDB replica set or Atlas cluster and choose a dedicated database. The app uses transactions for document publishing and client provisioning.
-4. Create the first platform administrator in Firebase Authentication. Set `DVC_PLATFORM_ADMIN_EMAIL` and run `npm run bootstrap`. This sets up the indexes and links the Firebase account to a platform administrator in MongoDB. `npm run bootstrap` without that email sets up the indexes only.
+4. Create the first platform administrator in Clerk and ensure their primary email is verified. Set `DVC_PLATFORM_ADMIN_EMAIL` and run `npm run bootstrap`. This sets up the indexes and links the Clerk account to a platform administrator in MongoDB. `npm run bootstrap` without that email sets up the indexes only.
 5. Run `npm run dev`, then sign in at `/login`. Platform administrators can create active clients from the Clients screen. Each client administrator can invite users and add departments.
 
-When `SMTP_URL` is configured, invitations are emailed. If delivery fails and Firebase generated a password setup link, the inviter sees a shareable link. If a recipient does not have an invitation link, they can use **Forgot password**. Share reset links only with their intended recipients.
+Clerk sends the invitation email and handles sign-in and password resets. Invite links open `/accept-invite`. If Clerk cannot send the email or an invitation expires, use **Resend invitation**. DVC binds the Clerk identity only when the accepted invitation identifies the pending DVC user and the verified primary email matches.
 
 ## Document workflow
 
@@ -31,7 +31,7 @@ When `SMTP_URL` is configured, invitations are emailed. If delivery fails and Fi
 | Deferred from the HR portal | Inline Word annotations and stamped publication copies, automated re-review and acknowledgement email reminders, configurable role permissions, and older document/client migration |
 | Commercial rollout | Pricing, checkout, subscription enforcement, production deployment, and shared sign-in are pending launch decisions |
 
-Roles are enforced in the API. Platform accounts manage client access and do not gain document permissions. MongoDB user IDs are stable. An identity record links the Firebase project and UID to the MongoDB user, leaving room for shared sign-in later.
+Roles are enforced in the API. Platform accounts manage client access and do not gain document permissions. MongoDB user IDs are stable. An identity record links the Clerk user ID to the MongoDB user, leaving room for shared sign-in later.
 
 ## Project checks
 
@@ -41,4 +41,6 @@ npm test
 npm run build
 ```
 
-This repository contains code and an example configuration. Populate environment settings separately for staging and production. Configure Firebase password-reset and invitation email templates, verify upload limits on the hosting platform, and back up the MongoDB database including the GridFS files and chunks before launch.
+This repository contains code and an example configuration. Populate environment settings separately for staging and production. Configure Clerk password-reset and invitation email templates, verify upload limits on the hosting platform, and back up the MongoDB database including the GridFS files and chunks before launch.
+
+Existing Firebase sessions and credentials do not carry over to Clerk. Set up the Clerk application before using the new build. A previously provisioned DVC database needs explicit mapping of its existing users to Clerk identities before switching authentication.
