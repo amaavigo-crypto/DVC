@@ -33,12 +33,18 @@ The migration preserves DVC user IDs, roles, memberships, document history, and 
 - Authorized users can compare text in DOCX, TXT, and Markdown files up to 2 MiB. Approved file types also include PDF, legacy Word, and video uploads. File downloads always pass the workspace and version access checks.
 - Users can send policy suggestions. Reviewers and publishers can accept or decline them. The audit screen shows and exports the 200 most recent company events. The database retains the history beyond that window.
 
+## Library
+
+Use **Library** to create folders and upload source files. Each company member has their own Library, including folders and files. Uploads use the same file-size limit as document versions and are stored in a separate MongoDB GridFS bucket.
+
+Authors and company admins can open a supported file and choose **Create document** or **Use as a new revision**. The document and revision forms also offer **Select from Library**. DVC copies the selected bytes into the draft's own version file and verifies the copy against the source hash. Review, publication and acknowledgement continue through the existing document workflow.
+
 ## Product boundaries
 
 | Area | Available in this baseline |
 | --- | --- |
 | Platform and company administration | Client creation, activation/suspension, user invitations and role assignment, departments |
-| Document governance | Library, original files, revisions, text comparison, approval/publishing, review dates, archive/restore |
+| Document governance | Source Library with folders and file reuse, original files, revisions, text comparison, approval/publishing, review dates, archive/restore |
 | Reader workspace | Published library, downloads, browser previews for PDF/text/video, version acknowledgements and suggestions |
 | Reporting | Acknowledgement report and audit history with CSV export |
 | Deferred from the HR portal | Inline Word annotations and stamped publication copies, automated re-review and acknowledgement email reminders, configurable role permissions, and older document/client migration |

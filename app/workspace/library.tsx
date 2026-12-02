@@ -2,9 +2,11 @@
 
 import { useEffect, useState, type FormEvent } from 'react';
 import { Archive, Download, FileText, GitCompareArrows, Plus, Search, UploadCloud } from 'lucide-react';
-import { request, upload } from '@/lib/client';
+import { command, request, upload } from '@/lib/client';
 import { audience, categories, has, nextStatus, states, workflow, type DocumentRecord, type Version, type WorkflowAction, type WorkspaceData } from '@/lib/model';
 import { dateLabel, Empty, findPerson, Modal, StatusBadge } from './ui';
+import { documentFileTypes, type LibraryFile } from '@/lib/library-model';
+import { LibraryPicker } from './file-library';
 
 export type Act = <T = Record<string, unknown>>(action: string, data?: Record<string, unknown>) => Promise<T>;
 
@@ -41,41 +43,56 @@ export function Library({ data, open }: { data: WorkspaceData; open: (id: string
   </section>;
 }
 
-export function UploadDialog({ data, document, close, saved }: { data: WorkspaceData; document?: DocumentRecord; close: () => void; saved: (id: string) => void }) {
+export function UploadDialog({ data, document, source, close, saved }: {
+  data: WorkspaceData; document?: DocumentRecord; source?: LibraryFile; close: () => void; saved: (result: { documentId: string; versionId: string }) => void;
+}) {
+  const [selected, setSelected] = useState(source);
+  const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const file = form.get('file');
-    if (!(file instanceof File) || !file.size) { setError('Choose a file to upload.'); return; }
+    if (!selected && (!(file instanceof File) || !file.size)) { setError('Choose a file to upload.'); return; }
     form.delete('file');
     setBusy(true); setError('');
     try {
-      const result = await upload(file, { ...Object.fromEntries(form), documentId: document?._id, acknowledge: form.has('acknowledge') });
-      saved(result.documentId);
+      const details = { ...Object.fromEntries(form), documentId: document?._id, acknowledge: form.has('acknowledge') };
+      const result = selected
+        ? await command<{ documentId: string; versionId: string }>('useLibraryFile', { ...details, libraryFileId: selected._id })
+        : await upload(file as File, details);
+      saved(result);
     } catch (error) { setError(error instanceof Error ? error.message : 'Upload failed.'); }
     finally { setBusy(false); }
   }
 
-  return <Modal title={document ? 'Upload new revision' : 'New document'} subtitle={document?.title} close={() => { if (!busy) close(); }}>
+  return <>
+  <Modal title={document ? 'Upload new revision' : 'New document'} subtitle={document?.title} close={() => { if (!busy) close(); }}>
     <form className="flow" onSubmit={submit}>
       {!document ? <>
-        <label>Title<input name="title" required maxLength={160} placeholder="Travel and expense policy"/></label>
+        <label>Title<input name="title" required maxLength={160} placeholder="Travel and expense policy" defaultValue={source?.name.replace(/\.[^.]+$/, '').slice(0, 160)}/></label>
         <div className="form-grid"><label>Document code<input name="code" required maxLength={70} placeholder="POL-001"/></label>
         <label>Category<select name="category">{categories.map((item) => <option key={item}>{item}</option>)}</select></label></div>
         <label>Who can read the published document<select name="departmentId"><option value="">Everyone in this company</option>{data.departments.map((dep) => <option value={dep._id} key={dep._id}>{dep.name}</option>)}</select></label>
         <label>Description<textarea name="description" maxLength={2000} rows={2}/></label>
         <label className="check"><input type="checkbox" name="acknowledge"/> Require acknowledgement when published</label>
       </> : <label>Revision type<select name="kind"><option value="minor">Minor revision</option><option value="major">Major revision</option></select></label>}
-      <label className="upload-box"><UploadCloud size={22}/> Original file<input type="file" name="file" required accept=".docx,.doc,.pdf,.txt,.md,.mp4,.webm,.mov,.m4v,.mkv,.avi"/></label>
+      <div className="upload-box flow">
+        {selected ? <div className="small-head"><div><strong>{selected.name}</strong><p>Selected from Library</p></div>
+          <button type="button" className="text-button" disabled={busy} onClick={() => setSelected(undefined)}>Clear selection</button></div> :
+          <label><UploadCloud size={22}/> Original file<input type="file" name="file" required accept={documentFileTypes}/></label>}
+        <div><button type="button" className="button secondary" disabled={busy} onClick={() => setPicking(true)}>Select from Library</button></div>
+      </div>
       <div className="form-grid"><label>Effective date<input type="date" name="effectiveOn"/></label><label>Review due date<input type="date" name="reviewDueOn"/></label></div>
       <label>Change summary<textarea name="summary" rows={2} maxLength={2000}/></label>
       {error && <div className="error" role="alert">{error}</div>}
       <div className="form-actions"><button type="button" className="button secondary" onClick={close} disabled={busy}>Cancel</button>
-      <button className="button primary" disabled={busy}>{busy ? 'Uploading…' : 'Save draft'}</button></div>
+      <button className="button primary" disabled={busy}>{busy ? 'Saving draft…' : 'Save draft'}</button></div>
     </form>
-  </Modal>;
+  </Modal>
+  {picking && <LibraryPicker close={() => setPicking(false)} choose={(file) => { setSelected(file); setPicking(false); setError(''); }}/>}
+  </>;
 }
 
 export function DocumentDetail({ data, doc, initialVersionId, close, revision, act, refresh }: {

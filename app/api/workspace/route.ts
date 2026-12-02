@@ -1,5 +1,5 @@
 import { actor, apiError, HttpError } from '@/lib/server';
-import { acknowledge, archiveDocument, compare, decideSuggestion, suggest, transition } from '@/lib/documents';
+import { acknowledge, archiveDocument, compare, decideSuggestion, suggest, transition, useLibraryFile } from '@/lib/documents';
 import { workflow, type WorkflowAction } from '@/lib/model';
 import { addDepartment, changePerson, invitePerson, newCompany, resendInvite, setCompany, workspace } from '@/lib/workspace';
 
@@ -35,6 +35,7 @@ export async function POST(request: Request) {
       case 'acknowledge': await acknowledge(ctx, data); return respond();
       case 'suggest': await suggest(ctx, data); return respond();
       case 'decideSuggestion': await decideSuggestion(ctx, data); return respond();
+      case 'useLibraryFile': return respond(await useLibraryFile(ctx, data));
       case 'compare': return respond(await compare(ctx, data));
       default: throw new HttpError(400, 'Unknown action.');
     }

@@ -1,4 +1,4 @@
-import { fileLimit } from '@/lib/documents';
+import { fileLimit } from '@/lib/files';
 
 export const dynamic = 'force-dynamic';
 export function GET() {

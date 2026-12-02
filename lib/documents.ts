@@ -1,24 +1,13 @@
-import { createHash } from 'node:crypto';
-import { Readable, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
+import type { Readable } from 'node:stream';
 import { diffLines } from 'diff';
 import type { ClientSession } from 'mongodb';
 import { audience, categories, has, incrementVersion, nextStatus, seesVersion, type Acknowledgement, type Department, type DocumentRecord, type Person, type Suggestion, type Version, type WorkflowAction } from './model';
 import { HttpError, audit, bucket, id, now, text, transaction, type Context } from './server';
 import { tenant } from './workspace';
 import { wordText } from './docx';
-
-const MIME: Record<string, string> = {
-  '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-  '.doc': 'application/msword', '.pdf': 'application/pdf', '.txt': 'text/plain', '.md': 'text/markdown',
-  '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.m4v': 'video/x-m4v',
-  '.mkv': 'video/x-matroska', '.avi': 'video/x-msvideo',
-};
-
-export const fileLimit = () => {
-  const configured = Number(process.env.DVC_MAX_UPLOAD_BYTES);
-  return Number.isSafeInteger(configured) && configured > 0 ? configured : 25 * 1024 * 1024;
-};
+import { fileNameOf, uploadStream, writeFile } from './files';
+import { libraryFile } from './file-library';
+import { documentMime } from './library-model';
 
 function date(value: unknown, label: string) {
   const val = text(value, 10, label, false);
@@ -47,13 +36,26 @@ function authorFor(ctx: Context, doc: DocumentRecord | null) {
 }
 
 export async function uploadVersion(ctx: Context, request: Request, data: Record<string, unknown>) {
+  return saveVersion(ctx, data, {
+    name: fileNameOf(data.fileName), open: () => uploadStream(request), signal: request.signal,
+  });
+}
+
+export async function useLibraryFile(ctx: Context, data: Record<string, unknown>) {
+  authorFor(ctx, null);
+  const { entry, open } = await libraryFile(ctx, text(data.libraryFileId, 100, 'Library file'));
+  return saveVersion(ctx, data, { name: entry.name, open, sha256: entry.sha256 });
+}
+
+async function saveVersion(ctx: Context, data: Record<string, unknown>, source: {
+  name: string; open: () => Readable; signal?: AbortSignal; sha256?: string;
+}) {
   const companyId = tenant(ctx);
   const existingId = text(data.documentId, 100, 'Document', false);
   const existing = existingId ? await documentAt(ctx, existingId) : null;
   authorFor(ctx, existing);
-  const fileName = text(data.fileName, 230, 'File name').replace(/[\/\\\u0000-\u001f\u007f]/g, '_');
-  const extension = fileName.match(/\.[^.]+$/)?.[0].toLowerCase() || '';
-  const mime = MIME[extension];
+  const fileName = source.name;
+  const mime = documentMime(fileName);
   if (!mime) throw new HttpError(400, 'Choose a supported document or video file.');
   const effectiveOn = date(data.effectiveOn, 'Effective date');
   const reviewDueOn = date(data.reviewDueOn, 'Review date');
@@ -71,34 +73,12 @@ export async function uploadVersion(ctx: Context, request: Request, data: Record
   if (!existing && departmentId && !await ctx.db.collection<Department>('departments').findOne({ _id: departmentId, companyId })) {
     throw new HttpError(400, 'Choose an existing department.');
   }
-  if (!request.body) throw new HttpError(400, 'Choose a file to upload.');
-  const limit = fileLimit();
-  if (Number(request.headers.get('content-length')) > limit) throw new HttpError(413, 'This file exceeds the upload limit.');
-
-  const hash = createHash('sha256');
-  let size = 0;
-  const guard = new Transform({
-    transform(bytes: Buffer, _encoding, done) {
-      size += bytes.length;
-      if (size > limit) { done(new HttpError(413, 'This file exceeds the upload limit.')); return; }
-      hash.update(bytes);
-      done(null, bytes);
-    },
-  });
   const storage = bucket(ctx.db);
-  const fileId = new (await import('mongodb')).ObjectId();
-  const sink = storage.openUploadStreamWithId(fileId, fileName, { metadata: { companyId, documentId, versionId } });
-  try {
-    await pipeline(Readable.fromWeb(request.body as import('node:stream/web').ReadableStream), guard, sink, { signal: request.signal });
-  } catch (error) {
-    await sink.abort().catch(() => undefined);
-    throw error;
-  }
+  const { fileId, size, sha256 } = await writeFile(storage, source.open, fileName, { companyId, documentId, versionId }, source.signal);
   const fileReference = fileId.toHexString();
 
   try {
-    if (!size) throw new HttpError(400, 'The file is empty.');
-    const sha256 = hash.digest('hex');
+    if (source.sha256 && source.sha256 !== sha256) throw new HttpError(409, 'The Library file could not be copied intact.');
     return await transaction(ctx, async (session) => {
       const documents = ctx.db.collection<DocumentRecord>('documents');
       const versions = ctx.db.collection<Version & { fileReference: string }>('versions');

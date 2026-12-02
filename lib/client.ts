@@ -38,9 +38,9 @@ export async function command<T = Record<string, unknown>>(action: string, data:
     body: JSON.stringify({ ...data, action }) })).json();
 }
 
-export async function upload(file: File, data: Record<string, unknown>) {
+export async function upload<T = { documentId: string; versionId: string }>(file: File, data: Record<string, unknown>, path = '/api/files'): Promise<T> {
   const { maxUploadBytes } = await config();
   if (file.size > maxUploadBytes) throw new Error(`The file exceeds the ${(maxUploadBytes / 1048576).toFixed(1)} MB upload limit.`);
-  return (await request('/api/files', { method: 'POST', body: file,
+  return (await request(path, { method: 'POST', body: file,
     headers: { 'Content-Type': 'application/octet-stream', 'x-dvc-metadata': encodeURIComponent(JSON.stringify({ ...data, fileName: file.name })) } })).json();
 }

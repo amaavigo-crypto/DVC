@@ -11,6 +11,7 @@ async function bootstrap() {
       db.collection('people').createIndex({ email: 1 }, { unique: true }),
       db.collection('people').createIndex({ companyId: 1, name: 1 }),
       db.collection('departments').createIndex({ companyId: 1, name: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } }),
+      db.collection('libraryEntries').createIndex({ companyId: 1, ownerId: 1, name: 1, _id: 1 }),
       db.collection('documents').createIndex({ companyId: 1, code: 1 }, { unique: true }),
       db.collection('versions').createIndex({ companyId: 1, documentId: 1, sequence: 1 }, { unique: true }),
       db.collection('acknowledgements').createIndex({ companyId: 1, versionId: 1, userId: 1 }, { unique: true }),

@@ -4,16 +4,19 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { useCallback, useEffect, useState } from 'react';
-import { Building2, ChevronRight, ClipboardCheck, Files, FileStack, History, ListChecks, LogOut, MessageSquarePlus, Plus, RefreshCw, Users } from 'lucide-react';
+import { Building2, ChevronRight, ClipboardCheck, Files, FileStack, FolderOpen, History, ListChecks, LogOut, MessageSquarePlus, Plus, RefreshCw, Users } from 'lucide-react';
 import { authClient, command, request } from '@/lib/client';
 import { audience, has, type WorkspaceData } from '@/lib/model';
 import { CompanyPanel, PlatformPanel } from './admin';
 import { DocumentDetail, Library, UploadDialog, type Act } from './library';
+import { FileLibrary } from './file-library';
+import type { LibraryFile } from '@/lib/library-model';
 import { Audit, Compliance, ReviewQueue, Suggestions } from './reports';
 import { dateLabel, short } from './ui';
 
 const tabs = [
   { id: 'library', label: 'Document library', Icon: FileStack, subtitle: 'Browse published documents and manage their versions.' },
+  { id: 'files', label: 'Library', Icon: FolderOpen, subtitle: 'Organize your source files in folders and use them in document workflows.' },
   { id: 'review', label: 'Review queue', Icon: ListChecks, subtitle: 'Review drafts, publish approved versions, and track upcoming review dates.' },
   { id: 'compliance', label: 'Acknowledgements', Icon: ClipboardCheck, subtitle: 'Track who has acknowledged the current version.' },
   { id: 'suggestions', label: 'Policy suggestions', Icon: MessageSquarePlus, subtitle: '' },
@@ -29,7 +32,8 @@ export function Workspace() {
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<{ id: string; versionId?: string }>();
-  const [uploading, setUploading] = useState<string | true>();
+  const [uploading, setUploading] = useState<{ documentId?: string; source?: LibraryFile }>();
+  const [libraryRefresh, setLibraryRefresh] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(async () => {
     const response = await request('/api/workspace');
@@ -37,6 +41,7 @@ export function Workspace() {
   }, []);
   const refresh = useCallback(async () => {
     setRefreshing(true); setNotice('');
+    setLibraryRefresh((value) => value + 1);
     try { await load(); } catch { setNotice('The workspace could not refresh. Try again.'); }
     finally { setRefreshing(false); }
   }, [load]);
@@ -82,7 +87,8 @@ export function Workspace() {
   const acknowledgements = published.filter((doc) => doc.acknowledge && audience(data.person, doc)
     && !data.acknowledgements.some((ack) => ack.versionId === doc.publishedId && ack.userId === data.person._id)).length;
   const document = detail && data.documents.find((item) => item._id === detail.id);
-  const revisionDocument = typeof uploading === 'string' ? data.documents.find((item) => item._id === uploading) : undefined;
+  const revisionDocument = uploading?.documentId ? data.documents.find((item) => item._id === uploading.documentId) : undefined;
+  const revisable = activeDocuments.filter((item) => canManage || item.ownerId === data.person._id);
 
   return <div className="app-shell">
     <aside className="sidebar">
@@ -104,7 +110,7 @@ export function Workspace() {
         {notice && <div className="notice" role="status">{notice}</div>}
         {platform ? <PlatformPanel data={data} act={act}/> : <>
           <div className="page-heading"><div><p className="eyebrow">Document workspace</p><h1>{selected.label}</h1>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
-          {tab === 'library' && has(data.person, 'author') && <button className="button primary" onClick={() => setUploading(true)}><Plus size={18}/> New document</button>}</div>
+          {tab === 'library' && has(data.person, 'author') && <button className="button primary" onClick={() => setUploading({})}><Plus size={18}/> New document</button>}</div>
           {tab === 'library' && <>
             <div className="summary-grid">
               <div><span className="feature-icon"><Files size={18}/></span><div><small>Available documents</small><strong>{activeDocuments.length}</strong></div></div>
@@ -113,6 +119,8 @@ export function Workspace() {
             </div>
             <Library data={data} open={open}/>
           </>}
+          {tab === 'files' && <FileLibrary key={data.person._id} canAuthor={has(data.person, 'author')} documents={revisable} revision={libraryRefresh}
+            use={(source, documentId) => { setDetail(undefined); setUploading({ source, documentId }); }}/>}
           {tab === 'review' && canReview && <ReviewQueue data={data} open={open}/>}
           {tab === 'compliance' && <Compliance data={data} open={open} act={act}/>}
           {tab === 'suggestions' && <Suggestions data={data} act={act}/>}
@@ -123,8 +131,8 @@ export function Workspace() {
       </main>
     </div>
     {document && !uploading && <DocumentDetail key={`${document._id}:${detail?.versionId || ''}`} data={data} doc={document}
-      initialVersionId={detail?.versionId} close={() => setDetail(undefined)} revision={() => setUploading(document._id)} act={act} refresh={refresh}/>}
-    {uploading && <UploadDialog data={data} document={revisionDocument} close={() => setUploading(undefined)}
-      saved={(id) => { setUploading(undefined); setDetail({ id }); void refresh(); }}/>}
+      initialVersionId={detail?.versionId} close={() => setDetail(undefined)} revision={() => setUploading({ documentId: document._id })} act={act} refresh={refresh}/>}
+    {uploading && <UploadDialog data={data} document={revisionDocument} source={uploading.source} close={() => setUploading(undefined)}
+      saved={({ documentId, versionId }) => { setUploading(undefined); setDetail({ id: documentId, versionId }); setTab('library'); void refresh(); }}/>}
   </div>;
 }
