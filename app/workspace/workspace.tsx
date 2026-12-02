@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { useCallback, useEffect, useState } from 'react';
-import { Building2, ChevronRight, ClipboardCheck, Files, FileStack, FolderOpen, History, ListChecks, LogOut, MessageSquarePlus, Plus, RefreshCw, Users } from 'lucide-react';
+import { Bell, Building2, ChevronRight, ClipboardCheck, Files, FileStack, FolderOpen, History, LayoutDashboard, ListChecks, LogOut, MessageSquarePlus, Plus, RefreshCw, Users } from 'lucide-react';
 import { authClient, command, request } from '@/lib/client';
 import { audience, has, type WorkspaceData } from '@/lib/model';
 import { CompanyPanel, PlatformPanel } from './admin';
@@ -12,13 +12,16 @@ import { DocumentDetail, Library, UploadDialog, type Act } from './library';
 import { FileLibrary } from './file-library';
 import type { LibraryFile } from '@/lib/library-model';
 import { Audit, Compliance, ReviewQueue, Suggestions } from './reports';
+import { MyPolicies, StaffHome } from './dashboard';
+import { NotificationDrawer, notices } from './notifications';
 import { dateLabel, short } from './ui';
 
 const tabs = [
-  { id: 'library', label: 'Document library', Icon: FileStack, subtitle: 'Browse published documents and manage their versions.' },
+  { id: 'home', label: 'Overview', Icon: LayoutDashboard, subtitle: '' },
+  { id: 'library', label: 'Documents', Icon: FileStack, subtitle: 'Browse published documents and manage their versions.' },
   { id: 'files', label: 'Library', Icon: FolderOpen, subtitle: 'Organize your source files in folders and use them in document workflows.' },
-  { id: 'review', label: 'Review queue', Icon: ListChecks, subtitle: 'Review drafts, publish approved versions, and track upcoming review dates.' },
-  { id: 'compliance', label: 'Acknowledgements', Icon: ClipboardCheck, subtitle: 'Track who has acknowledged the current version.' },
+  { id: 'review', label: 'Review & publish', Icon: ListChecks, subtitle: 'Review drafts, publish approved versions, and track upcoming review dates.' },
+  { id: 'compliance', label: 'Compliance tracker', Icon: ClipboardCheck, subtitle: '' },
   { id: 'suggestions', label: 'Policy suggestions', Icon: MessageSquarePlus, subtitle: '' },
   { id: 'audit', label: 'Audit trail', Icon: History, subtitle: 'Search the 200 most recent actions in your workspace.' },
   { id: 'settings', label: 'Company settings', Icon: Users, subtitle: '' },
@@ -26,7 +29,8 @@ const tabs = [
 
 export function Workspace() {
   const router = useRouter();
-  const [tab, setTab] = useState<typeof tabs[number]['id']>('library');
+  const [tab, setTab] = useState<typeof tabs[number]['id']>('home');
+  const [bell, setBell] = useState(false);
   const [data, setData] = useState<WorkspaceData | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -88,6 +92,8 @@ export function Workspace() {
     && !data.acknowledgements.some((ack) => ack.versionId === doc.publishedId && ack.userId === data.person._id)).length;
   const document = detail && data.documents.find((item) => item._id === detail.id);
   const revisionDocument = uploading?.documentId ? data.documents.find((item) => item._id === uploading.documentId) : undefined;
+  const pending = notices(data);
+  const readerOnly = !canReview && !canManage;
   const revisable = activeDocuments.filter((item) => canManage || item.ownerId === data.person._id);
 
   return <div className="app-shell">
@@ -98,25 +104,23 @@ export function Workspace() {
         {platform ? <button className="nav-selected"><Building2 size={18}/> Clients</button> : tabs
           .filter(({ id }) => (id !== 'review' || canReview) && (!['audit', 'settings'].includes(id) || canManage))
           .map(({ id, label, Icon }) => <button key={id} aria-current={tab === id ? 'page' : undefined} className={tab === id ? 'nav-selected' : ''}
-            onClick={() => setTab(id)}><Icon size={18}/><span>{label}</span>{id === 'review' && inReview > 0 && <small>{inReview}</small>}</button>)}
+            onClick={() => setTab(id)}><Icon size={18}/><span>{id === 'home' && readerOnly ? 'My policies' : label}</span>{id === 'review' && inReview > 0 && <small>{inReview}</small>}{id === 'home' && pending.length > 0 && <small>{pending.length}</small>}</button>)}
       </nav>
       <div className="sidebar-bottom"><span className="avatar">{short(data.person.name)}</span><div><strong>{data.person.name}</strong><small>{platform ? 'Platform administrator' : canManage ? 'Company administrator' : data.person.email}</small></div>
         <button type="button" className="icon-button" onClick={leave} aria-label="Sign out"><LogOut size={17}/></button></div>
     </aside>
     <div className="workspace-main">
       <header className="topbar"><div><span>{platform ? 'Platform' : data.company?.name}</span><ChevronRight size={15}/><strong>{platform ? 'Clients' : selected.label}</strong></div>
-        <button type="button" className="button secondary" onClick={refresh} disabled={refreshing}><RefreshCw size={15}/> {refreshing ? 'Refreshing…' : 'Refresh'}</button></header>
+        <div className="topbar-actions"><button type="button" className="icon-button bell" aria-label={`Notifications${pending.length ? ` (${pending.length})` : ''}`} onClick={() => setBell(true)}><Bell size={19}/>{pending.length > 0 && <span className="bell-dot">{pending.length > 9 ? '9+' : pending.length}</span>}</button>
+        <button type="button" className="button secondary" onClick={refresh} disabled={refreshing}><RefreshCw size={15}/> {refreshing ? 'Refreshing…' : 'Refresh'}</button></div></header>
       <main className="workspace-content">
         {notice && <div className="notice" role="status">{notice}</div>}
         {platform ? <PlatformPanel data={data} act={act}/> : <>
-          <div className="page-heading"><div><p className="eyebrow">Document workspace</p><h1>{selected.label}</h1>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
-          {tab === 'library' && has(data.person, 'author') && <button className="button primary" onClick={() => setUploading({})}><Plus size={18}/> New document</button>}</div>
+          {tab !== 'home' && tab !== 'compliance' && <div className="page-heading"><div><p className="eyebrow">Document workspace</p><h1>{selected.label}</h1>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+          {tab === 'library' && has(data.person, 'author') && <button className="button primary" onClick={() => setUploading({})}><Plus size={18}/> New document</button>}</div>}
+          {tab === 'home' && (readerOnly ? <MyPolicies data={data} open={open} act={act} go={(id) => setTab(id as typeof tab)}/>
+            : <StaffHome data={data} open={open} go={(id) => setTab(id as typeof tab)} newDocument={() => setUploading({})}/>)}
           {tab === 'library' && <>
-            <div className="summary-grid">
-              <div><span className="feature-icon"><Files size={18}/></span><div><small>Available documents</small><strong>{activeDocuments.length}</strong></div></div>
-              <div><span className="feature-icon green"><ClipboardCheck size={18}/></span><div><small>Published</small><strong>{published.length}</strong></div></div>
-              <div><span className="feature-icon amber"><ListChecks size={18}/></span><div><small>{canReview ? 'In review' : 'My outstanding acknowledgements'}</small><strong>{canReview ? inReview : acknowledgements}</strong></div></div>
-            </div>
             <Library data={data} open={open}/>
           </>}
           {tab === 'files' && <FileLibrary key={data.person._id} canAuthor={has(data.person, 'author')} documents={revisable} revision={libraryRefresh}
@@ -130,6 +134,7 @@ export function Workspace() {
         </>}
       </main>
     </div>
+    {bell && <NotificationDrawer items={pending} close={() => setBell(false)} pick={(item) => { setBell(false); if (item.docId) open(item.docId, item.versionId); else if (item.tab) setTab(item.tab as typeof tab); }}/>}
     {document && !uploading && <DocumentDetail key={`${document._id}:${detail?.versionId || ''}`} data={data} doc={document}
       initialVersionId={detail?.versionId} close={() => setDetail(undefined)} revision={() => setUploading({ documentId: document._id })} act={act} refresh={refresh}/>}
     {uploading && <UploadDialog data={data} document={revisionDocument} source={uploading.source} close={() => setUploading(undefined)}

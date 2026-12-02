@@ -39,6 +39,15 @@ Use **Library** to create folders and upload source files. Each company member h
 
 Authors and company admins can open a supported file and choose **Create document** or **Use as a new revision**. The document and revision forms also offer **Select from Library**. DVC copies the selected bytes into the draft's own version file and verifies the copy against the source hash. Review, publication and acknowledgement continue through the existing document workflow.
 
+## Dashboards, review comments, controlled copies and reminders
+
+- **Overview** adapts to the role: readers see **My policies** (awaiting you, acknowledged, all), while authors, reviewers, publishers and admins see KPI cards, a decision queue, a compliance radar and upcoming review dates. The bell in the top bar lists work waiting for you.
+- **Review & publish** has tabs for versions needing a decision, approved versions ready to publish, revisions with the author, review dates and a decision log.
+- **Compliance tracker** shows acknowledgement progress by person or by policy, with department filters, CSV export, offline sign-off, and reminder emails (admins and publishers; one reminder per person per version every 24 hours).
+- **Document detail** has Overview, Versions (history and text comparison), Comments (review comments that reviewers and authors resolve) and Activity tabs. PDF, Word (.docx), text and video files preview in the browser.
+- **Controlled copies:** when a PDF version is published, DVC adds a company header and footer (document code, version, effective date, page numbers) as a separate copy. Readers and the default download get that copy; authors, reviewers and publishers can still download the original. Word files are not stamped yet.
+- **Scheduled reminders:** call `GET /api/cron/reminders` once a day with `Authorization: Bearer $CRON_SECRET` (16 or more characters). It emails people who have not acknowledged a document three days after publication, and warns document owners 14 days before a review date. Both reminder paths need `SMTP_URL`. Run `npm run bootstrap` once to add the new indexes.
+
 ## Product boundaries
 
 | Area | Available in this baseline |
@@ -47,7 +56,7 @@ Authors and company admins can open a supported file and choose **Create documen
 | Document governance | Source Library with folders and file reuse, original files, revisions, text comparison, approval/publishing, review dates, archive/restore |
 | Reader workspace | Published library, downloads, browser previews for PDF/text/video, version acknowledgements and suggestions |
 | Reporting | Acknowledgement report and audit history with CSV export |
-| Deferred from the HR portal | Inline Word annotations and stamped publication copies, automated re-review and acknowledgement email reminders, configurable role permissions, and older document/client migration |
+| Deferred from the HR portal | In-browser document editor, inline (positioned) annotations, stamped Word copies, configurable role permissions, and older document/client migration |
 | Commercial rollout | Pricing, checkout, subscription enforcement, production deployment, and shared sign-in are pending launch decisions |
 
 Roles are enforced in the API. Platform accounts manage client access and do not gain document permissions. MongoDB user IDs are stable. An identity record links the Firebase project and UID to the MongoDB user, leaving room for shared sign-in later.

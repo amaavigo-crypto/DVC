@@ -1,11 +1,12 @@
-import type { Readable } from 'node:stream';
+import { Readable } from 'node:stream';
 import { diffLines } from 'diff';
 import type { ClientSession } from 'mongodb';
-import { audience, categories, has, incrementVersion, nextStatus, seesVersion, type Acknowledgement, type Department, type DocumentRecord, type Person, type Suggestion, type Version, type WorkflowAction } from './model';
+import { audience, categories, has, incrementVersion, nextStatus, seesVersion, type Acknowledgement, type Comment, type Company, type Department, type DocumentRecord, type Person, type Suggestion, type Version, type WorkflowAction } from './model';
 import { HttpError, audit, bucket, id, now, text, transaction, type Context } from './server';
 import { tenant } from './workspace';
 import { wordText } from './docx';
 import { fileNameOf, uploadStream, writeFile } from './files';
+import { stampPdf } from './stamp';
 import { libraryFile } from './file-library';
 import { documentMime } from './library-model';
 
@@ -111,18 +112,41 @@ async function saveVersion(ctx: Context, data: Record<string, unknown>, source: 
   }
 }
 
-export async function openFile(ctx: Context, versionId: string) {
+export async function openFile(ctx: Context, versionId: string, original = true) {
   const { version } = await visibleVersion(ctx, versionId);
-  const pointer = await ctx.db.collection<Version & { fileReference: string }>('versions').findOne({ _id: versionId, companyId: version.companyId });
+  const pointer = await ctx.db.collection<Version & { fileReference: string; stampedReference?: string }>('versions').findOne({ _id: versionId, companyId: version.companyId });
   const { ObjectId } = await import('mongodb');
-  if (!pointer?.fileReference || !ObjectId.isValid(pointer.fileReference)) throw new HttpError(404, 'File not found.');
+  const reference = !original && pointer?.stampedReference ? pointer.stampedReference : pointer?.fileReference;
+  if (!reference || !ObjectId.isValid(reference)) throw new HttpError(404, 'File not found.');
   const storage = bucket(ctx.db);
-  const fileId = new ObjectId(pointer.fileReference);
-  if (!await storage.find({ _id: fileId, 'metadata.companyId': version.companyId, 'metadata.versionId': versionId }).hasNext()) throw new HttpError(404, 'File not found.');
-  return { version, stream: storage.openDownloadStream(fileId) };
+  const fileId = new ObjectId(reference);
+  const found = await storage.find({ _id: fileId, 'metadata.companyId': version.companyId, 'metadata.versionId': versionId }).next();
+  if (!found) throw new HttpError(404, 'File not found.');
+  return { version, stream: storage.openDownloadStream(fileId), stamped: reference !== pointer?.fileReference, size: found.length };
+}
+
+/** Best-effort: build a controlled PDF copy with company header and footer after a version is published. */
+async function stampPublished(ctx: Context, versionId: string) {
+  try {
+    const versions = ctx.db.collection<Version & { fileReference: string; stampedReference?: string }>('versions');
+    const version = await versions.findOne({ _id: versionId, companyId: tenant(ctx) });
+    if (!version || version.mime !== 'application/pdf' || version.stampedReference) return;
+    const doc = await documentAt(ctx, version.documentId);
+    const { ObjectId } = await import('mongodb');
+    const storage = bucket(ctx.db);
+    const parts: Buffer[] = [];
+    for await (const chunk of storage.openDownloadStream(new ObjectId(version.fileReference))) parts.push(chunk);
+    const stamped = await stampPdf(Buffer.concat(parts), {
+      company: ctx.company?.name || '', code: doc.code, title: doc.title, version: version.number,
+      effectiveOn: version.effectiveOn, publishedOn: (version.publishedAt || now()).slice(0, 10),
+    });
+    const written = await writeFile(storage, () => Readable.from(stamped), version.fileName, { companyId: version.companyId, documentId: doc._id, versionId, stamped: 'true' });
+    await versions.updateOne({ _id: versionId, companyId: version.companyId }, { $set: { stampedReference: written.fileId.toHexString(), stamped: true } });
+  } catch { console.error('[DVC] Controlled copy was not created for', versionId); }
 }
 
 export async function transition(ctx: Context, action: WorkflowAction, data: Record<string, unknown>) {
+  const target = text(data.versionId, 100, 'Version');
   await transaction(ctx, async (session) => {
     const { doc, version } = await visibleVersion(ctx, text(data.versionId, 100, 'Version'), session);
     const status = nextStatus(ctx.person, doc, version, action);
@@ -145,6 +169,7 @@ export async function transition(ctx: Context, action: WorkflowAction, data: Rec
     }
     await audit(ctx, `VERSION_${status}`, doc.code, `v${version.number}${note ? ` · ${note}` : ''}`, session);
   });
+  if (action === 'publish') await stampPublished(ctx, target);
 }
 
 export async function archiveDocument(ctx: Context, data: Record<string, unknown>) {
@@ -239,4 +264,31 @@ export async function compare(ctx: Context, data: Record<string, unknown>) {
   const changes = diffLines(a, b, { timeout: 1200 });
   if (!changes) throw new HttpError(400, 'The changes are too extensive to compare.');
   return { changes: changes.map(({ value, added, removed }) => ({ text: value, kind: added ? 'added' : removed ? 'removed' : 'same' })) };
+}
+
+export async function addComment(ctx: Context, data: Record<string, unknown>) {
+  const { doc, version } = await visibleVersion(ctx, text(data.versionId, 100, 'Version'));
+  if (doc.archived || !has(ctx.person, 'author', 'reviewer', 'publisher')) throw new HttpError(403, 'You cannot comment on this version.');
+  const body = text(data.body, 3000, 'Comment');
+  await transaction(ctx, async (session) => {
+    await ctx.db.collection<Comment>('comments').insertOne({
+      _id: id(), companyId: doc.companyId, documentId: doc._id, versionId: version._id,
+      authorId: ctx.person._id, authorName: ctx.person.name, body, at: now(), resolved: false,
+    }, { session });
+    await audit(ctx, 'COMMENT_ADDED', doc.code, `v${version.number}`, session);
+  });
+}
+
+export async function resolveComment(ctx: Context, data: Record<string, unknown>) {
+  if (typeof data.resolved !== 'boolean') throw new HttpError(400, 'Choose resolve or reopen.');
+  const comments = ctx.db.collection<Comment>('comments');
+  const comment = await comments.findOne({ _id: text(data.commentId, 100, 'Comment'), companyId: tenant(ctx) });
+  if (!comment) throw new HttpError(404, 'Comment not found.');
+  const { doc, version } = await visibleVersion(ctx, comment.versionId);
+  if (doc.archived || !has(ctx.person, 'author', 'reviewer', 'publisher')) throw new HttpError(403, 'You cannot update this comment.');
+  await transaction(ctx, async (session) => {
+    await comments.updateOne({ _id: comment._id, companyId: comment.companyId },
+      data.resolved ? { $set: { resolved: true, resolvedBy: ctx.person._id } } : { $set: { resolved: false }, $unset: { resolvedBy: '' } }, { session });
+    await audit(ctx, data.resolved ? 'COMMENT_RESOLVED' : 'COMMENT_REOPENED', doc.code, `v${version.number}`, session);
+  });
 }
