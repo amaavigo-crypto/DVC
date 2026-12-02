@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { has, roles, seesVersion, type Acknowledgement, type AuditEvent, type Company, type Department, type DocumentRecord, type Identity, type Person, type Role, type Suggestion, type Version, type WorkspaceData } from './model';
+import { has, roles, seesVersion, type Acknowledgement, type AuditEvent, type Comment, type Company, type Department, type DocumentRecord, type Identity, type Person, type Role, type Suggestion, type Version, type WorkspaceData } from './model';
 import { HttpError, audit, createFirebaseUser, firebaseAdmin, id, identityProvider, invitation, now, text, transaction, type Context } from './server';
 
 export function tenant(ctx: Context) {
@@ -21,19 +21,20 @@ function inputRoles(value: unknown) {
 
 export async function workspace(ctx: Context): Promise<WorkspaceData> {
   const { db, person } = ctx;
-  const base = { person, documents: [], versions: [], people: [], departments: [], acknowledgements: [], audit: [], suggestions: [] };
+  const base = { person, documents: [], versions: [], people: [], departments: [], acknowledgements: [], audit: [], suggestions: [], comments: [] };
   if (person.platform) return { ...base, companies: await db.collection<Company>('companies').find().sort({ createdAt: -1 }).toArray() };
 
   const companyId = tenant(ctx);
   const fullDirectory = has(person, 'admin', 'author', 'reviewer', 'publisher');
-  const [docs, versions, people, departments, acknowledgements, history, suggestions] = await Promise.all([
+  const [docs, versions, people, departments, acknowledgements, history, suggestions, comments] = await Promise.all([
     db.collection<DocumentRecord>('documents').find({ companyId }).sort({ title: 1 }).toArray(),
-    db.collection<Version>('versions').find({ companyId }).project<Version>({ fileReference: 0 }).sort({ sequence: -1 }).toArray(),
+    db.collection<Version>('versions').find({ companyId }).project<Version>({ fileReference: 0, stampedReference: 0 }).sort({ sequence: -1 }).toArray(),
     fullDirectory ? db.collection<Person>('people').find({ companyId }).sort({ name: 1 }).toArray() : Promise.resolve([person]),
     db.collection<Department>('departments').find({ companyId }).sort({ name: 1 }).toArray(),
     db.collection<Acknowledgement>('acknowledgements').find(fullDirectory ? { companyId } : { companyId, userId: person._id }).toArray(),
     has(person, 'admin') ? db.collection<AuditEvent>('audit').find({ companyId }).sort({ at: -1 }).limit(200).toArray() : Promise.resolve([]),
     db.collection<Suggestion>('suggestions').find(has(person, 'reviewer', 'publisher') ? { companyId } : { companyId, authorId: person._id }).sort({ at: -1 }).toArray(),
+    db.collection<Comment>('comments').find({ companyId }).sort({ at: 1 }).toArray(),
   ]);
   const documentsById = new Map(docs.map((doc) => [doc._id, doc]));
   const visible = versions.filter((version) => {
@@ -45,6 +46,7 @@ export async function workspace(ctx: Context): Promise<WorkspaceData> {
   return {
     ...base, company: ctx.company!, documents: docs.filter((doc) => visibleDocs.has(doc._id)), versions: visible, people, departments,
     acknowledgements: acknowledgements.filter((ack) => visibleIds.has(ack.versionId)), audit: history, suggestions,
+    comments: comments.filter((item) => visibleIds.has(item.versionId)),
   };
 }
 

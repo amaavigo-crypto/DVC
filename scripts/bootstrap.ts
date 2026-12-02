@@ -17,6 +17,8 @@ async function bootstrap() {
       db.collection('acknowledgements').createIndex({ companyId: 1, versionId: 1, userId: 1 }, { unique: true }),
       db.collection('audit').createIndex({ companyId: 1, at: -1 }),
       db.collection('suggestions').createIndex({ companyId: 1, at: -1 }),
+      db.collection('comments').createIndex({ companyId: 1, versionId: 1, at: 1 }),
+      db.collection('reminders').createIndex({ companyId: 1, versionId: 1, userId: 1, at: -1 }),
     ]);
     const email = process.env.DVC_PLATFORM_ADMIN_EMAIL?.trim().toLowerCase();
     if (!email) { console.log('Database indexes are ready.'); return; }

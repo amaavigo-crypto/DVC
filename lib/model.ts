@@ -19,8 +19,11 @@ export interface Version {
   status: Status; fileName: string; size: number; mime: string; sha256: string;
   authorId: string; createdAt: string; effectiveOn: string; reviewDueOn: string;
   summary: string; reviewNote?: string; reviewerId?: string; publishedAt?: string; publishedBy?: string;
+  /** True once a controlled copy with a company header and footer was generated at publication (PDF files). */
+  stamped?: boolean;
 }
 export interface Acknowledgement { _id: string; companyId: string; documentId: string; versionId: string; userId: string; at: string; recordedBy?: string }
+export interface Comment { _id: string; companyId: string; documentId: string; versionId: string; authorId: string; authorName: string; body: string; at: string; resolved: boolean; resolvedBy?: string }
 export interface AuditEvent { _id: string; companyId: string | null; actor: string; action: string; target: string; detail: string; at: string }
 export interface Suggestion { _id: string; companyId: string; documentId: string | null; title: string; body: string; authorId: string; authorName: string; at: string; status: 'OPEN' | 'ACCEPTED' | 'DECLINED'; note?: string }
 
@@ -73,5 +76,5 @@ export function incrementVersion(previous: string | undefined, kind: 'minor' | '
 
 export interface WorkspaceData {
   person: Person; company?: Company; companies?: Company[]; documents: DocumentRecord[]; versions: Version[];
-  people: Person[]; departments: Department[]; acknowledgements: Acknowledgement[]; audit: AuditEvent[]; suggestions: Suggestion[];
+  people: Person[]; departments: Department[]; acknowledgements: Acknowledgement[]; audit: AuditEvent[]; suggestions: Suggestion[]; comments: Comment[];
 }

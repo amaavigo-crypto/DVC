@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
-import { Archive, Download, FileText, GitCompareArrows, Plus, Search, UploadCloud } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Archive, CheckCircle2, Download, FileText, GitCompareArrows, MessageSquare, Plus, Search, ShieldCheck, UploadCloud } from 'lucide-react';
 import { command, request, upload } from '@/lib/client';
 import { audience, categories, has, nextStatus, states, workflow, type DocumentRecord, type Version, type WorkflowAction, type WorkspaceData } from '@/lib/model';
+import { Chip, Pagination, Tabs } from './chrome';
 import { dateLabel, Empty, findPerson, Modal, StatusBadge } from './ui';
 import { documentFileTypes, type LibraryFile } from '@/lib/library-model';
 import { LibraryPicker } from './file-library';
@@ -20,6 +21,7 @@ export function Library({ data, open }: { data: WorkspaceData; open: (id: string
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState('');
   const [archived, setArchived] = useState(false);
+  const [page, setPage] = useState(1);
   const lookup = new Map(data.versions.map((version) => [version._id, version]));
   const matching = data.documents.flatMap((doc) => {
     const version = lookup.get(doc.latestId) || (doc.publishedId && lookup.get(doc.publishedId));
@@ -28,18 +30,20 @@ export function Library({ data, open }: { data: WorkspaceData; open: (id: string
         !`${doc.title} ${doc.code} ${doc.description}`.toLowerCase().includes(query.trim().toLowerCase())) return [];
     return [{ doc, version }];
   });
+  const reset = <T,>(set: (value: T) => void) => (value: T) => { set(value); setPage(1); };
 
   return <section className="panel">
     <div className="filters">
-      <label className="search"><Search size={18}/><input aria-label="Search documents" placeholder="Search by title or code" value={query} onChange={(e) => setQuery(e.target.value)}/></label>
-      <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">All categories</option>{categories.map((item) => <option key={item}>{item}</option>)}</select>
-      <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">All statuses</option>{Object.entries(states).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-      {has(data.person, 'admin') && <label className="check"><input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)}/> Archived</label>}
+      <label className="search"><Search size={18}/><input aria-label="Search documents" placeholder="Search by title or code" value={query} onChange={(e) => reset(setQuery)(e.target.value)}/></label>
+      <select aria-label="Category" value={category} onChange={(e) => reset(setCategory)(e.target.value)}><option value="">All categories</option>{categories.map((item) => <option key={item}>{item}</option>)}</select>
+      <select aria-label="Status" value={status} onChange={(e) => reset(setStatus)(e.target.value)}><option value="">All statuses</option>{Object.entries(states).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+      {has(data.person, 'admin') && <label className="check"><input type="checkbox" checked={archived} onChange={(e) => reset(setArchived)(e.target.checked)}/> Archived</label>}
     </div>
-    {matching.length ? <div className="table-wrap"><table><thead><tr><th>Document</th><th>Category</th><th>Version</th><th>Status</th><th>Updated</th></tr></thead><tbody>
-      {matching.map(({ doc, version }) => <tr key={doc._id}><td><button className="document-link" onClick={() => open(doc._id)}><span className="file-icon"><FileText size={19}/></span><span><strong>{doc.title}</strong><small>{doc.code}</small></span></button></td>
-        <td>{doc.category}</td><td>{version ? `v${version.number}` : '—'}</td><td>{version && <StatusBadge status={version.status}/>}</td><td>{dateLabel(version ? version.createdAt : doc.createdAt)}</td></tr>)}
-    </tbody></table></div> : <Empty title={data.documents.length ? 'No matching documents' : 'No documents yet'}>{data.documents.length ? 'Try a different search or filter.' : 'Documents available to you will appear here.'}</Empty>}
+    {matching.length ? <><div className="table-wrap"><table><thead><tr><th>Document</th><th>Category</th><th>Version</th><th>Status</th><th>Owner</th><th>Updated</th></tr></thead><tbody>
+      {matching.slice((page - 1) * 10, page * 10).map(({ doc, version }) => <tr key={doc._id}><td><button className="document-link" onClick={() => open(doc._id)}><span className="file-icon"><FileText size={19}/></span><span><strong>{doc.title}</strong><small>{doc.code}</small></span></button></td>
+        <td><Chip>{doc.category}</Chip></td><td>{version ? <Chip tone="violet">v{version.number}</Chip> : '—'}</td><td>{version && <StatusBadge status={version.status}/>}</td>
+        <td>{findPerson(data.people, doc.ownerId)}</td><td>{dateLabel(version ? version.createdAt : doc.createdAt)}</td></tr>)}
+    </tbody></table></div><Pagination page={page} pageSize={10} total={matching.length} onPage={setPage} noun="documents"/></> : <Empty title={data.documents.length ? 'No matching documents' : 'No documents yet'}>{data.documents.length ? 'Try a different search or filter.' : 'Documents available to you will appear here.'}</Empty>}
   </section>;
 }
 
@@ -95,6 +99,23 @@ export function UploadDialog({ data, document, source, close, saved }: {
   </>;
 }
 
+function WordPreview({ url, onError }: { url: string; onError: () => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const [{ renderAsync }, blob] = await Promise.all([import('docx-preview'), fetch(url).then((r) => r.blob())]);
+        if (!cancelled && host.current) await renderAsync(blob, host.current, undefined, { inWrapper: true, ignoreWidth: true, ignoreHeight: true, breakPages: false });
+      } catch { if (!cancelled) onError(); }
+    })();
+    return () => { cancelled = true; };
+  }, [url, onError]);
+  return <div ref={host} className="docx-frame" aria-label="Word document preview"/>;
+}
+
+const wordMime = (version: Version) => version.fileName.toLowerCase().endsWith('.docx');
+
 export function DocumentDetail({ data, doc, initialVersionId, close, revision, act, refresh }: {
   data: WorkspaceData; doc: DocumentRecord; initialVersionId?: string; close: () => void; revision: () => void; act: Act; refresh: () => Promise<void>;
 }) {
@@ -102,30 +123,36 @@ export function DocumentDetail({ data, doc, initialVersionId, close, revision, a
   const first = versions[0];
   const [chosen, setChosen] = useState(initialVersionId || first?._id || '');
   const version = versions.find((v) => v._id === chosen) || first;
+  const [tab, setTab] = useState<'overview' | 'versions' | 'comments' | 'activity'>('overview');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [action, setAction] = useState<WorkflowAction | ''>('');
   const [note, setNote] = useState('');
+  const [comment, setComment] = useState('');
   const [compareId, setCompareId] = useState('');
   const [changes, setChanges] = useState<{ text: string; kind: string }[] | null>(null);
-  const [preview, setPreview] = useState<{ url: string; name: string; mime: string } | null>(null);
+  const [preview, setPreview] = useState<{ url: string; name: string; mime: string; word: boolean } | null>(null);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
   const mine = data.person;
   const canRevise = !doc.archived && has(mine, 'author') && (has(mine, 'admin') || doc.ownerId === mine._id);
+  const staff = has(mine, 'author', 'reviewer', 'publisher');
+  const thread = version ? data.comments.filter((item) => item.versionId === version._id) : [];
+  const unresolved = thread.filter((item) => !item.resolved).length;
+  const activity = data.audit.filter((event) => event.target === doc.code);
 
+  function select(next: string) { setChosen(next); setAction(''); setNote(''); setChanges(null); setPreview(null); setCompareId(''); setError(''); }
   async function run(job: () => Promise<unknown>, reload = true) {
     setBusy(true); setError('');
     try { await job(); if (reload) await refresh(); }
     catch (error) { setError(error instanceof Error ? error.message : 'This action failed.'); }
     finally { setBusy(false); }
   }
-
-  async function file(view: boolean, v: Version) {
-    const response = await request(`/api/files/${v._id}`);
+  async function file(view: boolean, v: Version, original = false) {
+    const response = await request(`/api/files/${v._id}${original ? '?original=1' : ''}`);
     const url = URL.createObjectURL(await response.blob());
-    if (view) { setPreview({ url, name: v.fileName, mime: v.mime }); return; }
+    if (view) { setPreview({ url, name: v.fileName, mime: v.mime, word: wordMime(v) }); return; }
     const anchor = window.document.createElement('a');
-    anchor.href = url; anchor.download = v.fileName; anchor.click();
+    anchor.href = url; anchor.download = original || !v.stamped ? v.fileName : v.fileName.replace(/(\.[^.]+)?$/, ' (controlled copy)$1'); anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
@@ -133,42 +160,57 @@ export function DocumentDetail({ data, doc, initialVersionId, close, revision, a
     nextStatus(mine, doc, version, key) && (key !== 'publish' || version._id === doc.latestId)) : [];
   const acknowledged = version && data.acknowledgements.some((ack) => ack.versionId === version._id && ack.userId === mine._id);
   const mayAcknowledge = version && !doc.archived && doc.acknowledge && version.status === 'PUBLISHED' && doc.publishedId === version._id && audience(mine, doc);
-  const canPreview = version && /^(application\/pdf$|video\/|text\/)/.test(version.mime);
+  const canPreview = version && (/^(application\/pdf$|video\/|text\/)/.test(version.mime) || wordMime(version));
+  const ownVersions = versions.filter((item) => version && item.sequence < version.sequence);
 
   return <Modal title={doc.title} subtitle={`${doc.code} · ${doc.category}${doc.archived ? ' · Archived' : ''}`} close={() => { if (!busy) close(); }}>
     <div className="flow">
-      {doc.description && <p>{doc.description}</p>}
-      <div className="form-actions split">
-        {canRevise && <button className="button secondary" disabled={busy} onClick={revision}><Plus size={16}/> New revision</button>}
-        {has(mine, 'admin') && <button className="button secondary" disabled={busy} onClick={() => run(() => act('archiveDocument', { documentId: doc._id, archived: !doc.archived }))}><Archive size={16}/> {doc.archived ? 'Restore document' : 'Archive document'}</button>}
+      <div className="tabs in-modal" role="tablist">
+        {([['overview', 'Overview'], ['versions', `Versions (${versions.length})`], ...(staff ? [['comments', `Comments${unresolved ? ` (${unresolved})` : ''}`]] : []), ...(activity.length ? [['activity', 'Activity']] : [])] as [typeof tab, string][]).map(([key, label]) =>
+          <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'on' : ''} onClick={() => setTab(key)}>{label}</button>)}
       </div>
-      <label>Version history<select value={version?._id || ''} onChange={(e) => { setChosen(e.target.value); setAction(''); setNote(''); setChanges(null); setPreview(null); setCompareId(''); setError(''); }} disabled={busy}>
-        {versions.map((v) => <option key={v._id} value={v._id}>v{v.number} · {states[v.status]} · {dateLabel(v.createdAt)}</option>)}
-      </select></label>
-      {version && <>
-        <div className="version-box">
-          <div className="small-head"><div><strong>{version.fileName}</strong><p>v{version.number} · {findPerson(data.people, version.authorId)}</p></div><StatusBadge status={version.status}/></div>
-          {(version.effectiveOn || version.reviewDueOn) && <p>{version.effectiveOn && `Effective ${dateLabel(version.effectiveOn)}`}{version.effectiveOn && version.reviewDueOn && ' · '}{version.reviewDueOn && `Review due ${dateLabel(version.reviewDueOn)}`}</p>}
-          {version.summary && <p><strong>Changes </strong>{version.summary}</p>}
-          {version.reviewNote && <p><strong>Reviewer comments </strong>{version.reviewNote}</p>}
-          <div className="form-actions split"><button className="button secondary" disabled={busy} onClick={() => run(() => file(false, version), false)}><Download size={16}/> Download</button>
-            {canPreview && <button className="button secondary" disabled={busy} onClick={() => run(() => file(true, version), false)}>Open preview</button>}</div>
+
+      {tab === 'overview' && <>
+        {doc.description && <p>{doc.description}</p>}
+        <div className="form-actions split">
+          {canRevise && <button className="button secondary" disabled={busy} onClick={revision}><Plus size={16}/> New revision</button>}
+          {has(mine, 'admin') && <button className="button secondary" disabled={busy} onClick={() => run(() => act('archiveDocument', { documentId: doc._id, archived: !doc.archived }))}><Archive size={16}/> {doc.archived ? 'Restore document' : 'Archive document'}</button>}
         </div>
-        {preview && <div className="flow"><div className="small-head"><strong>{preview.name}</strong><button className="text-button" onClick={() => setPreview(null)}>Close preview</button></div>
-          {preview.mime.startsWith('video/') ? <video src={preview.url} controls className="file-preview"/> : <iframe src={preview.url} sandbox="" title={preview.name} className="file-preview"/>}</div>}
-        {mayAcknowledge && (acknowledged ? <div className="success">You acknowledged this version.</div> :
-          <button className="button primary" disabled={busy} onClick={() => run(() => act('acknowledge', { versionId: version._id }))}>Acknowledge version</button>)}
-        {visibleActions.length > 0 && <div className="form-actions split">{visibleActions.map((step) => <button key={step} className="button secondary" disabled={busy}
-          onClick={() => { setAction(step); setNote(''); }}>{actionLabels[step]}</button>)}</div>}
-        {action && <form className="flow version-box" onSubmit={(e) => {
-          e.preventDefault();
-          void run(async () => { await act(action, { versionId: version._id, note }); setAction(''); setNote(''); });
-        }}><label>{actionLabels[action]} · Comments<textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={3000}
-          required={action === 'reject' || action === 'revise'}/></label><div className="form-actions"><button type="button" className="button secondary" disabled={busy} onClick={() => setAction('')}>Cancel</button>
-          <button className="button primary" disabled={busy}>Confirm</button></div></form>}
-        {versions.some((item) => item.sequence < version.sequence) && <div className="flow">
-          <label>Compare with an earlier version<select value={compareId} onChange={(e) => { setCompareId(e.target.value); setChanges(null); }}>
-            <option value="">Select earlier version</option>{versions.filter((item) => item.sequence < version.sequence).map((item) => <option key={item._id} value={item._id}>v{item.number}</option>)}</select></label>
+        {version && <>
+          <div className="version-box">
+            <div className="small-head"><div><strong>{version.fileName}</strong><p>v{version.number} · {findPerson(data.people, version.authorId)}</p></div><StatusBadge status={version.status}/></div>
+            <div className="inline-actions">{version.stamped && <Chip tone="green"><ShieldCheck size={13}/> Controlled copy</Chip>}{doc.acknowledge && <Chip tone="blue">Acknowledgement required</Chip>}
+              {version.effectiveOn && <Chip>Effective {dateLabel(version.effectiveOn)}</Chip>}{version.reviewDueOn && <Chip>Review due {dateLabel(version.reviewDueOn)}</Chip>}</div>
+            {version.summary && <p><strong>Changes </strong>{version.summary}</p>}
+            {version.reviewNote && <p><strong>Reviewer comments </strong>{version.reviewNote}</p>}
+            <div className="form-actions split"><button className="button secondary" disabled={busy} onClick={() => run(() => file(false, version), false)}><Download size={16}/> {version.stamped ? 'Download controlled copy' : 'Download'}</button>
+              {version.stamped && staff && <button className="button secondary" disabled={busy} onClick={() => run(() => file(false, version, true), false)}>Download original</button>}
+              {canPreview && <button className="button secondary" disabled={busy} onClick={() => run(() => file(true, version), false)}>Open preview</button>}</div>
+          </div>
+          {preview && <div className="flow"><div className="small-head"><strong>{preview.name}</strong><button className="text-button" onClick={() => setPreview(null)}>Close preview</button></div>
+            {preview.word ? <WordPreview url={preview.url} onError={() => { setPreview(null); setError('This Word file could not be previewed. Download it instead.'); }}/>
+              : preview.mime.startsWith('video/') ? <video src={preview.url} controls className="file-preview"/> : <iframe src={preview.url} sandbox="" title={preview.name} className="file-preview"/>}</div>}
+          {mayAcknowledge && (acknowledged ? <div className="success"><CheckCircle2 size={15} style={{ verticalAlign: '-3px' }}/> You acknowledged this version.</div> :
+            <button className="button primary" disabled={busy} onClick={() => run(() => act('acknowledge', { versionId: version._id }))}>Acknowledge version</button>)}
+          {visibleActions.length > 0 && <div className="form-actions split">{visibleActions.map((step) => <button key={step} className="button secondary" disabled={busy}
+            onClick={() => { setAction(step); setNote(''); }}>{actionLabels[step]}</button>)}</div>}
+          {action && <form className="flow version-box" onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => { await act(action, { versionId: version._id, note }); setAction(''); setNote(''); });
+          }}>{action === 'approve' && unresolved > 0 && <div className="notice">{unresolved} comment{unresolved === 1 ? ' is' : 's are'} still unresolved on this version.</div>}
+            <label>{actionLabels[action]} · Comments<textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={3000}
+            required={action === 'reject' || action === 'revise'}/></label><div className="form-actions"><button type="button" className="button secondary" disabled={busy} onClick={() => setAction('')}>Cancel</button>
+            <button className="button primary" disabled={busy}>Confirm</button></div></form>}
+        </>}
+      </>}
+
+      {tab === 'versions' && <>
+        <ul className="timeline">{versions.map((v) => <li key={v._id}>
+          <div className="small-head"><button className="text-button" onClick={() => { select(v._id); setTab('overview'); }}>v{v.number} · {v.fileName}</button><StatusBadge status={v.status}/></div>
+          <small>{findPerson(data.people, v.authorId)} · {dateLabel(v.createdAt)}{v.summary ? ` · ${v.summary}` : ''}</small></li>)}</ul>
+        {version && ownVersions.length > 0 && <div className="flow version-box">
+          <label>Compare v{version.number} with an earlier version<select value={compareId} onChange={(e) => { setCompareId(e.target.value); setChanges(null); }}>
+            <option value="">Select earlier version</option>{ownVersions.map((item) => <option key={item._id} value={item._id}>v{item.number}</option>)}</select></label>
           <button className="button secondary" disabled={!compareId || busy} onClick={() => run(async () => {
             const result = await act<{ changes: { text: string; kind: string }[] }>('compare', { beforeId: compareId, afterId: version._id });
             setChanges(result.changes);
@@ -177,6 +219,21 @@ export function DocumentDetail({ data, doc, initialVersionId, close, revision, a
         {changes && <div className="diff" aria-label="Version differences">{changes.length ? changes.map((part, index) =>
           <div key={index} className={part.kind}>{part.kind !== 'same' && <strong>{part.kind === 'added' ? 'Added' : 'Removed'}</strong>}<pre>{part.text}</pre></div>) : <p>No text changes.</p>}</div>}
       </>}
+
+      {tab === 'comments' && version && <>
+        <p style={{ color: 'var(--muted)' }}>Review comments on v{version.number}. Resolve them before approval.</p>
+        {thread.length ? <div className="flow">{thread.map((item) => <article key={item._id} className={`comment${item.resolved ? ' resolved' : ''}`}>
+          <header><strong>{item.authorName}</strong><small>{dateLabel(item.at)}{item.resolved ? ` · Resolved by ${findPerson(data.people, item.resolvedBy || '')}` : ''}</small></header>
+          <p>{item.body}</p>
+          {!doc.archived && <div><button className="text-button" disabled={busy} onClick={() => run(() => act('resolveComment', { commentId: item._id, resolved: !item.resolved }))}>{item.resolved ? 'Reopen' : 'Mark resolved'}</button></div>}
+        </article>)}</div> : <Empty title="No comments on this version"/>}
+        {!doc.archived && <form className="flow" onSubmit={(e) => { e.preventDefault(); void run(async () => { await act('comment', { versionId: version._id, body: comment }); setComment(''); }); }}>
+          <label><span><MessageSquare size={14} style={{ verticalAlign: '-2px' }}/> Add a comment</span><textarea required rows={3} maxLength={3000} value={comment} onChange={(e) => setComment(e.target.value)}/></label>
+          <div className="form-actions"><button className="button primary" disabled={busy || !comment.trim()}>Post comment</button></div></form>}
+      </>}
+
+      {tab === 'activity' && <ul className="timeline">{activity.map((event) => <li key={event._id}><strong>{event.action.replaceAll('_', ' ').toLowerCase()}</strong>
+        <small>{event.actor} · {dateLabel(event.at)}{event.detail ? ` · ${event.detail}` : ''}</small></li>)}</ul>}
       {error && <div role="alert" className="error">{error}</div>}
     </div>
   </Modal>;
