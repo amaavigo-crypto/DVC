@@ -22,50 +22,8 @@ export const accounts = {
   ),
 
   accountAudit: collection(
-    'Audit trail of account-level actions (organisation created, people transferred).',
+    'Audit trail of account-level actions (organisation created).',
     defineSchema({ accountId: reqStr, action: reqStr, by: String, at: String, companyId: String, to: String, requested: Number, moved: Number, copiedFrom: String }, [[{ accountId: 1, at: -1 }]]),
   ),
 
-  employmentHistory: collection(
-    'One record per transfer of a person between organisations: old and new employee code, effective date, and what was carried over. The person keeps the same `uid` (Firebase login) across organisations.',
-    defineSchema(
-      {
-        id: String,
-        accountId: reqStr,
-        uid: reqStr,
-        name: String,
-        fromCompanyId: reqStr,
-        fromCompanyName: String,
-        fromEmpId: String,
-        toCompanyId: reqStr,
-        toCompanyName: String,
-        toEmpId: String,
-        effectiveDate: String, // YYYY-MM-DD
-        transferredBy: String,
-        carried: Mixed, // what moved with the person (leave balances, profile, identity files ...)
-        note: String,
-        at: String,
-      },
-      [[{ uid: 1 }], [{ accountId: 1 }]],
-    ),
-  ),
-
-  transferRequests: collection(
-    'A proposed transfer waiting for the other side to approve. `input` is the TransferInput of api/_lib/orgTransfer.ts.',
-    defineSchema(
-      {
-        id: String,
-        accountId: reqStr,
-        fromCompanyId: reqStr,
-        fromCompanyName: String,
-        toCompanyName: String,
-        input: Mixed,
-        status: String,
-        proposedBy: String,
-        proposedByUid: String,
-        createdAt: String,
-      },
-      [[{ accountId: 1 }], [{ fromCompanyId: 1 }]],
-    ),
-  ),
 };

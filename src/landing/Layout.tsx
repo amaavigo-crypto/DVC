@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUp, ArrowUpRight, ChevronDown, ChevronRight, Menu, Sparkles, X } from 'lucide-react';
 import { AmaavigoLogo } from '../components/AmaavigoLogo';
-import { useModules } from './data';
 import { Rich, usePlans, useT } from './content';
 import { Link, Reveal, useScroll } from './hooks';
 import { normalizePath } from './routes';
@@ -36,7 +35,7 @@ export const CtaBand: React.FC = () => {
         <p>{t('site.cta.text')}</p>
         <div className="lp-cta-actions">
           <button type="button" className="lp-btn lp-btn-white" onClick={goToLogin}>{t('site.cta.primary')} <ArrowRight size={17} /></button>
-          <Link to="/modules" className="lp-btn lp-btn-outline">{t('site.cta.secondary')}</Link>
+          <Link to="/features" className="lp-btn lp-btn-outline">{t('site.cta.secondary')}</Link>
         </div>
       </Reveal>
     </section>
@@ -46,7 +45,6 @@ export const CtaBand: React.FC = () => {
 export const Header: React.FC<{ path: string }> = ({ path }) => {
   const t = useT();
   const hasPlans = !!usePlans()?.length;
-  const MODULES = useModules();
   const { y, progress } = useScroll();
   const [menu, setMenu] = useState(false);
   const [mega, setMega] = useState(false);
@@ -65,7 +63,7 @@ export const Header: React.FC<{ path: string }> = ({ path }) => {
       <div className="lp-strip">
         <Sparkles size={13} />
         <span>{t('site.strip.text')}</span>
-        <Link to="/smart-features">{t('site.strip.link')} <ChevronRight size={13} /></Link>
+        <Link to="/how-it-works">{t('site.strip.link')} <ChevronRight size={13} /></Link>
       </div>
       <header className={`lp-header ${y > 8 ? 'is-scrolled' : ''}`}>
         <nav className="lp-nav" aria-label="Main navigation" onMouseLeave={() => setMega(false)}>
@@ -74,39 +72,7 @@ export const Header: React.FC<{ path: string }> = ({ path }) => {
           </Link>
 
           <div className={`lp-links ${menu ? 'is-open' : ''}`}>
-            <div className={`lp-link-group ${mega ? 'is-open' : ''}`} onMouseEnter={() => setMega(true)}>
-              <Link
-                to="/modules"
-                className={`lp-link ${active('/modules') ? 'is-active' : ''}`}
-                onFocus={() => setMega(true)}
-                aria-haspopup="true"
-                aria-expanded={mega}
-              >
-                {t('site.nav.modules')} <ChevronDown size={14} className="lp-caret-icon" />
-              </Link>
-              <button type="button" className="lp-mobile-toggle" onClick={() => setMobileModules((v) => !v)} aria-label="Show modules">
-                <ChevronDown size={16} style={{ transform: mobileModules ? 'rotate(180deg)' : 'none' }} />
-              </button>
-              <div className={`lp-mega ${mobileModules ? 'is-mobile-open' : ''}`}>
-                <div className="lp-mega-grid">
-                  {MODULES.map((m) => {
-                    const Icon = m.icon;
-                    return (
-                      <Link key={m.key} to={`/modules/${m.key}`} className="lp-mega-item" onClick={() => setMega(false)}>
-                        <span className={`lp-iconbadge tone-${m.tone}`}><Icon size={17} /></span>
-                        <span><b>{m.name}</b><small>{m.short}</small></span>
-                      </Link>
-                    );
-                  })}
-                </div>
-                <Link to="/modules" className="lp-mega-promo" onClick={() => setMega(false)}>
-                  <b>{t('site.mega.promo.title')}</b>
-                  <small>{t('site.mega.promo.text')}</small>
-                  <span>{t('site.mega.promo.link')} <ArrowRight size={14} /></span>
-                </Link>
-              </div>
-            </div>
-            <Link to="/smart-features" className={`lp-link ${active('/smart-features') ? 'is-active' : ''}`}>{t('site.nav.smart')}</Link>
+            <Link to="/features" className={`lp-link ${active('/features') ? 'is-active' : ''}`}>{t('site.nav.features')}</Link>
             <Link to="/security" className={`lp-link ${active('/security') ? 'is-active' : ''}`}>{t('site.nav.security')}</Link>
             <Link to="/how-it-works" className={`lp-link ${active('/how-it-works') ? 'is-active' : ''}`}>{t('site.nav.how')}</Link>
             {hasPlans && <Link to="/pricing" className={`lp-link ${active('/pricing') ? 'is-active' : ''}`}>{t('site.nav.pricing')}</Link>}
@@ -135,7 +101,6 @@ export const Header: React.FC<{ path: string }> = ({ path }) => {
 export const Footer: React.FC = () => {
   const t = useT();
   const hasPlans = !!usePlans()?.length;
-  const MODULES = useModules();
   const { y } = useScroll();
   return (
     <>
@@ -148,19 +113,10 @@ export const Footer: React.FC = () => {
           </div>
           <div className="lp-footer-col">
             <b>{t('site.footer.platform')}</b>
-            <Link to="/modules">{t('site.footer.allmodules')}</Link>
-            <Link to="/smart-features">{t('site.nav.smart')}</Link>
+            <Link to="/features">{t('site.nav.features')}</Link>
             <Link to="/security">{t('site.nav.security')}</Link>
             <Link to="/how-it-works">{t('site.nav.how')}</Link>
             {hasPlans && <Link to="/pricing">{t('site.nav.pricing')}</Link>}
-          </div>
-          <div className="lp-footer-col">
-            <b>{t('site.footer.modules')}</b>
-            {MODULES.slice(0, 4).map((m) => <Link key={m.key} to={`/modules/${m.key}`}>{m.name}</Link>)}
-          </div>
-          <div className="lp-footer-col">
-            <b>{t('site.footer.moremodules')}</b>
-            {MODULES.slice(4).map((m) => <Link key={m.key} to={`/modules/${m.key}`}>{m.name}</Link>)}
           </div>
         </div>
         <div className="lp-footer-bottom"><span>{t('site.footer.copyright', { year: String(new Date().getFullYear()) })}</span></div>

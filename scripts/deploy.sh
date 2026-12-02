@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Server-side deploy script. Runs ON THE SERVER, from inside the project folder (e.g. ~/hr-portal),
+# Server-side deploy script. Runs ON THE SERVER, from inside the project folder (e.g. ~/dvc),
 # after the new code has already been checked out. The CI pipeline calls it over SSH.
 #
 #   PREV_SHA=<commit that was live before this deploy>  bash scripts/deploy.sh
@@ -8,7 +8,7 @@
 # build and code back and restarts, so a broken commit does not leave the site down.
 #
 # Optional environment variables:
-#   PM2_APP    PM2 process name           (default: hr-portal)
+#   PM2_APP    PM2 process name           (default: dvc)
 #   APP_PORT   port the app listens on    (default: 3000)
 
 set -euo pipefail
@@ -25,7 +25,7 @@ fi
 trap 'rm -f "$0"' EXIT
 cd "$PROJECT_ROOT"
 
-APP="${PM2_APP:-hr-portal}"
+APP="${PM2_APP:-dvc}"
 PORT="${APP_PORT:-3000}"
 PREV="${PREV_SHA:-}"
 NEW="$(git rev-parse --short HEAD)"

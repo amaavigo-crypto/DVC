@@ -12,7 +12,7 @@ on:
 
 # Never run two deploys at the same time. A newer push waits for the running one to finish.
 concurrency:
-  group: hr-portal-${{ github.ref }}
+  group: dvc-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:

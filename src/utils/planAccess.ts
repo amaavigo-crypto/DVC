@@ -3,12 +3,10 @@ import type { FeatureKey } from '../../shared/billing';
 
 const MODULE_FEATURE: Record<string, FeatureKey> = {
   'document-version-control': 'documents', policies: 'documents',
-  'leave-management': 'leave', payroll: 'payroll', people: 'people', performance: 'performance', hrbp: 'hrbp',
-  tasks: 'tasks', wellbeing: 'wellbeing', 'talent-hiring': 'hiring', 'my-hiring': 'hiring', 'hiring-automation': 'hiring',
 };
 
 export const moduleFeature = (module: string): FeatureKey | undefined =>
-  MODULE_FEATURE[module] || (module.startsWith('talent-acquisition') ? 'hiring' : undefined);
+  MODULE_FEATURE[module];
 
 type Features = string[] | null | undefined;
 export const hasPlanFeature = (features: Features, feature: FeatureKey) => !features || features.includes(feature);

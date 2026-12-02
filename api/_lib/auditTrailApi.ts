@@ -46,14 +46,6 @@ async function nameActors(companyId: string, rows: AuditRow[]): Promise<void> {
   for (const r of rows) r.actorName = byUid.get(r.actorUid) || r.actorName || r.actorUid || 'System';
 }
 
-/** Task entries store only the task id; show the task's title. */
-async function nameTasks(companyId: string, rows: AuditRow[]): Promise<void> {
-  if (!rows.some((r) => r.module === 'tasks')) return;
-  const snap = await adminDb().collection('taskItems').where('companyId', '==', companyId).get();
-  const titles = new Map<string, string>(snap.docs.map((d: any) => [d.id, String(d.data()?.title || '')]));
-  for (const r of rows) if (r.module === 'tasks') r.record = titles.get(r.record) || r.record;
-}
-
 export async function auditTrailRoute(headers: Record<string, any>, body: any, limit = PER_SOURCE_LIMIT): Promise<Result> {
   try {
     const c = await requireActiveTenant(headers);
@@ -69,7 +61,7 @@ export async function auditTrailRoute(headers: Record<string, any>, body: any, l
 
     const read = await Promise.all(AUDIT_SOURCES.map((s) => readSource(c, s, fromIso, toIso, limit)));
     const all = read.flatMap((r) => r.rows);
-    await Promise.all([nameActors(c.companyId, all), nameTasks(c.companyId, all)]);
+    await nameActors(c.companyId, all);
     all.sort((a, b2) => b2.at.localeCompare(a.at) || a.id.localeCompare(b2.id));
 
     const matched = all.filter((r) => matchesAuditFilters(r, filters));

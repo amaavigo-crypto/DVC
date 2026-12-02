@@ -28,13 +28,13 @@ const usageId = (cid: string) => `aiu_${cid}_${thisMonth()}`;
 const db = () => adminDb();
 
 export async function aiUsage(cid: string): Promise<{ month: string; used: number; cap: number; enabled: boolean }> {
-  const s = await db().collection('hiringItems').doc(usageId(cid)).get();
+  const s = await db().collection('aiUsage').doc(usageId(cid)).get();
   return { month: thisMonth(), used: s.exists ? Number((s.data() as any).calls || 0) : 0, cap: await monthlyCapFor(cid), enabled: aiEnabled() };
 }
 
 /** Reserves one call, or says why not. Done in a transaction so parallel requests cannot all slip under the limit. */
 async function reserve(cid: string): Promise<string> {
-  const ref = db().collection('hiringItems').doc(usageId(cid));
+  const ref = db().collection('aiUsage').doc(usageId(cid));
   const cap = await monthlyCapFor(cid);
   return db().runTransaction(async (tx: any) => {
     const s = await tx.get(ref);
@@ -56,7 +56,7 @@ export interface AiResult { data?: any; error?: string; off?: boolean; cached?: 
 export async function aiJson(o: { cid: string; feature: string; system: string; user: string | Part[]; cacheKey?: string; maxTokens?: number; model?: string; timeoutMs?: number }): Promise<AiResult> {
   if (!aiEnabled()) return { off: true };
   const hash = o.cacheKey ? createHash('sha256').update(`${o.cid}|${o.feature}|${o.cacheKey}`).digest('hex').slice(0, 40) : '';
-  const cacheRef = hash ? db().collection('hiringItems').doc(`aic_${hash}`) : null;
+  const cacheRef = hash ? db().collection('aiUsage').doc(`aic_${hash}`) : null;
   if (cacheRef) {
     const hit = await cacheRef.get();
     if (hit.exists && (hit.data() as any).companyId === o.cid) return { data: (hit.data() as any).result, cached: true };

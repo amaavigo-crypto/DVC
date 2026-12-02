@@ -14,16 +14,9 @@ import type { Def, IndexSpec } from './helpers.js';
 import { core } from './core.js';
 import { accounts } from './accounts.js';
 import { documents } from './documents.js';
-import { employee } from './employee.js';
-import { leave } from './leave.js';
-import { payroll } from './payroll.js';
-import { hiring } from './hiring.js';
-import { people } from './people.js';
 import { billing } from './billing.js';
 
-export { HIRING_KINDS, HRBP_KINDS } from './hiring.js';
-
-export const SCHEMAS: Record<string, Def> = { ...core, ...accounts, ...documents, ...employee, ...leave, ...payroll, ...hiring, ...people, ...billing };
+export const SCHEMAS: Record<string, Def> = { ...core, ...accounts, ...documents, ...billing };
 
 export type ValidationMode = 'off' | 'warn' | 'enforce';
 export function validationMode(): ValidationMode {

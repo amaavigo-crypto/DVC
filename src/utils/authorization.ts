@@ -70,7 +70,7 @@ export function normalizeAuthorizedModules(
  */
 export function hasModulePermission(
   user: User | null | undefined,
-  module: 'talent-acquisition' | 'document-version-control'
+  module: 'document-version-control'
 ): boolean {
   if (!user) return false;
   if (user.role === UserRole.EMPLOYEE) return false;

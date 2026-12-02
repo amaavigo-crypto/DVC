@@ -7,24 +7,9 @@ import { auditService } from './src/services/audit';
 import { defaultStorageProvider } from './src/services/storage';
 import { defaultEmailProvider } from './src/services/email';
 import { routeEmail } from './api/_lib/emailGate';
-import { runFollowUpsAll } from './api/_lib/followUpApi';
-import { sweepBookings } from './api/_lib/bookingApi';
-import { routeHiring } from './api/_lib/hiringRouter.js';
-import { routeApply } from './api/_lib/applicationsApi';
-import { routeHrbp } from './api/_lib/hrbpApi.js';
-import { routeTasks } from './api/_lib/taskApi.js';
-import { routeAssistant } from './api/_lib/assistantApi.js';
-import { routePm } from './api/_lib/pmApi.js';
-import { routeLeave } from './api/_lib/leaveApi';
-import { routePayroll } from './api/_lib/payrollApi';
-import { routeLifecycle } from './api/_lib/lifecycleApi';
-import { routeDashboard } from './api/_lib/dashboardApi';
-import { routeHome } from './api/_lib/homeApi';
-import { routeWellbeing } from './api/_lib/wellbeingApi';
-import { founderMetrics } from './api/_lib/founderApi.js';
 import { UserRole } from './src/types';
-import { registerOnboardingRoutes } from './api/_lib/onboardingExpress';
 import { routeTenant } from './api/_lib/tenantAdmin';
+import { routeNotify } from './api/_lib/notifyApi';
 import { loadLandingContent } from './api/_lib/landingContentApi';
 import { loadLandingPlans } from './api/_lib/publicPlans';
 import { buildRobotsTxt, buildSitemapXml, isLandingRequest, renderLandingPage, siteOrigin } from './api/_lib/landingSeo';
@@ -49,11 +34,6 @@ async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
-  // The public application webhook takes small JSON or form posts only (parsed before the large-upload parsers below).
-  // Public careers form: room for a 5 MB resume (about 7 MB once encoded) and nothing like the general limit.
-  app.use('/api/recruitment/careers-public-apply', express.json({ limit: '7500kb' }));
-  app.use('/api/apply', express.json({ limit: '200kb' }), express.urlencoded({ extended: true, limit: '200kb' }));
-
   // Support up to 100MB payload for video and high-resolution document uploads
   app.use(express.json({ limit: '100mb' }));
   app.use(express.urlencoded({ extended: true, limit: '100mb' }));
@@ -66,14 +46,10 @@ async function startServer() {
   const PUBLIC_API = [
     /^\/api\/health$/,
     /^\/api\/tenant\/signup$/,
-    /^\/api\/onboarding\/(public-info|upload|submit|cron)$/,
-    /^\/api\/leave\/cron$/,
-    /^\/api\/founder\/metrics$/, // the Founders Dashboard pulls this with its own key (founderApi.ts checks it)
-    /^\/api\/apply\/[a-f0-9]+$/, // each company's own website posts applications here; the router checks the key
     /^\/api\/storage\/(file|download)\//, // protected by an HMAC token in the URL (see storageToken.ts)
   ];
   // These routers do their own, finer-grained authentication.
-  const SELF_AUTH_API = [/^\/api\/tenant\//, /^\/api\/onboarding\//, /^\/api\/recruitment\//, /^\/api\/applications\//, /^\/api\/careers\//, /^\/api\/leave\//, /^\/api\/pm\//, /^\/api\/tasks\//, /^\/api\/hrbp\//, /^\/api\/assistant\//];
+  const SELF_AUTH_API = [/^\/api\/tenant\//, /^\/api\/notify\//];
 
   app.use('/api', async (req, res, next) => {
     const p = req.originalUrl.split('?')[0];
@@ -87,18 +63,6 @@ async function startServer() {
       const known = authErrorResponse(err);
       if (known) return res.status(known.status).json(known.json);
       next(err);
-    }
-  });
-
-  // Founders Dashboard feed: read-only counts, protected by FOUNDER_METRICS_KEY (not by a user login)
-  app.get('/api/founder/metrics', async (req, res) => {
-    try {
-      const { status, json } = await founderMetrics(req.headers);
-      res.setHeader('Cache-Control', 'no-store');
-      res.status(status).json(json);
-    } catch (err: any) {
-      console.error('[founder metrics] failed:', err?.message || err);
-      res.status(500).json({ error: 'The metrics could not be built.' });
     }
   });
 
@@ -140,159 +104,16 @@ async function startServer() {
     res.status(status).json(json);
   });
 
-  // ----------------------------------------------------
-  // TALENT ACQUISITION: GOOGLE SHEETS OVERVIEW API
-  // ----------------------------------------------------
-
-  // All hiring routes share one router (and one Vercel function): the Talent Acquisition overview, AI candidate evaluation and
-  // job descriptions, candidate applications (app-*), careers publishing and AI job description drafts. Each call is answered
-  // from the caller's own company only. See api/_lib/hiringRouter.ts.
-  app.all('/api/recruitment/:action', async (req, res) => {
+  // The notification bell: what needs the signed-in person's attention, and their updates (see api/_lib/notifyApi.ts).
+  app.all('/api/notify/:action', async (req, res) => {
     try {
-      const proto = (req.headers['x-forwarded-proto'] as string) || req.protocol;
-      const origin = req.headers.host ? `${proto}://${req.headers.host}` : undefined;
-      const { status, json } = await routeHiring({
-        method: req.method,
-        action: req.params.action,
-        query: req.query as Record<string, any>,
-        body: req.body,
-        headers: req.headers as Record<string, any>,
-        origin,
-      });
-      if (json && typeof json === 'object' && json.__file) {
-        // An uploaded resume: always downloaded as a file, never run by the browser.
-        res.setHeader('Content-Type', json.__file.mime);
-        res.setHeader('Content-Disposition', `attachment; filename="${String(json.__file.name).replace(/[^A-Za-z0-9._ -]/g, '_')}"`);
-        res.setHeader('X-Content-Type-Options', 'nosniff');
-        res.setHeader('Cache-Control', 'private, no-store');
-        return res.status(200).send(Buffer.from(json.__file.base64, 'base64'));
-      }
-      if (json && typeof json === 'object' && json.__redirect) return res.redirect(302, String(json.__redirect));
+      const { status, json } = await routeNotify({ method: req.method, action: req.params.action, body: req.body, headers: req.headers as Record<string, any> });
       res.status(status).json(json);
     } catch (err: any) {
-      console.error('Error in /api/recruitment:', err);
-      res.status(500).json({ success: false, error: err?.message || 'Recruitment request failed' });
+      console.error('Error in /api/notify:', err);
+      res.status(500).json({ success: false, error: err?.message || 'Notification request failed' });
     }
   });
-
-  // Leave and attendance (all roles; the router checks identity and permissions)
-  app.all('/api/leave/:action', async (req, res) => {
-    try {
-      const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
-      if (req.params.action.startsWith('payroll-')) {
-        const out = await routePayroll({
-          method: req.method, action: req.params.action.slice('payroll-'.length), query: req.query as Record<string, any>,
-          body: req.body, headers: req.headers as Record<string, any>,
-        });
-        return res.status(out.status).json(out.json);
-      }
-      if (req.params.action.startsWith('dashboard-')) {
-        const out = await routeDashboard({
-          method: req.method, action: req.params.action.slice('dashboard-'.length), headers: req.headers as Record<string, any>, ip,
-        });
-        return res.status(out.status).json(out.json);
-      }
-      if (req.params.action.startsWith('home-')) {
-        const out = await routeHome({
-          method: req.method, action: req.params.action.slice('home-'.length), query: req.query as Record<string, any>,
-          body: req.body, headers: req.headers as Record<string, any>,
-        });
-        return res.status(out.status).json(out.json);
-      }
-      if (req.params.action.startsWith('wellbeing-')) {
-        const out = await routeWellbeing({
-          method: req.method, action: req.params.action.slice('wellbeing-'.length), query: req.query as Record<string, any>,
-          body: req.body, headers: req.headers as Record<string, any>,
-        });
-        return res.status(out.status).json(out.json);
-      }
-      if (req.params.action.startsWith('lifecycle-')) {
-        const out = await routeLifecycle({
-          method: req.method, action: req.params.action.slice('lifecycle-'.length), query: req.query as Record<string, any>,
-          body: req.body, headers: req.headers as Record<string, any>,
-        });
-        return res.status(out.status).json(out.json);
-      }
-      const { status, json } = await routeLeave({
-        method: req.method,
-        action: req.params.action,
-        query: req.query as Record<string, any>,
-        body: req.body,
-        headers: req.headers as Record<string, any>,
-        ip,
-      });
-      res.status(status).json(json);
-    } catch (err: any) {
-      console.error('Error in /api/leave:', err);
-      res.status(500).json({ success: false, error: err?.message || 'Leave request failed' });
-    }
-  });
-
-  // Ask HR assistant (all roles; the router checks identity and company, tools run as the caller)
-  app.all('/api/assistant/:action', async (req, res) => {
-    try {
-      const { status, json } = await routeAssistant({ method: req.method, action: req.params.action, query: req.query as Record<string, any>, body: req.body, headers: req.headers as Record<string, any> });
-      res.status(status).json(json);
-    } catch (err: any) {
-      console.error('Error in /api/assistant:', err);
-      res.status(500).json({ success: false, error: err?.message || 'Ask HR request failed' });
-    }
-  });
-  // HR Business Partner modules (all roles; the router checks identity, permissions and company)
-  app.all('/api/hrbp/:action', async (req, res) => {
-    try {
-      const { status, json } = await routeHrbp({ method: req.method, action: req.params.action, query: req.query as Record<string, any>, body: req.body, headers: req.headers as Record<string, any> });
-      res.status(status).json(json);
-    } catch (err: any) {
-      console.error('Error in /api/hrbp:', err);
-      res.status(500).json({ success: false, error: err?.message || 'HR Business Partner request failed' });
-    }
-  });
-
-  // Task Management (tasks, boards, checklists, attachments, dashboards; the router checks identity and company; daily has its own key)
-  app.all('/api/tasks/:action', async (req, res) => {
-    try {
-      const { status, json } = await routeTasks({ method: req.method, action: req.params.action, query: req.query as Record<string, any>, body: req.body, headers: req.headers as Record<string, any> });
-      res.status(status).json(json);
-    } catch (err: any) {
-      console.error('Error in /api/tasks:', err);
-      res.status(500).json({ success: false, error: err?.message || 'Tasks request failed' });
-    }
-  });
-
-  // Performance Management (HR-PM-001..009; the router checks identity, permissions and company; ev-hook and daily have their own keys)
-  app.all('/api/pm/:action', async (req, res) => {
-    try {
-      const { status, json } = await routePm({ method: req.method, action: req.params.action, query: req.query as Record<string, any>, body: req.body, headers: req.headers as Record<string, any> });
-      res.status(status).json(json);
-    } catch (err: any) {
-      console.error('Error in /api/pm:', err);
-      res.status(500).json({ success: false, error: err?.message || 'Performance request failed' });
-    }
-  });
-
-  // Candidate applications for HR screens are served by /api/recruitment/app-<action> (see hiringRouter.ts).
-  // The public application webhook / jobs feed of each company stays here.
-  app.all('/api/apply/:webhookId', async (req, res) => {
-    try {
-      const { status, json, headers } = await routeApply({
-        method: req.method,
-        webhookId: req.params.webhookId,
-        body: req.body,
-        headers: req.headers as Record<string, any>,
-        ip: req.ip,
-      });
-      for (const [k, v] of Object.entries(headers || {})) res.setHeader(k, v);
-      if (json === null) return res.status(status).end();
-      res.status(status).json(json);
-    } catch (err: any) {
-      console.error('Error in /api/apply:', err);
-      res.status(500).json({ success: false, error: 'Could not save the application.' });
-    }
-  });
-
-  // Candidate onboarding (replaces the n8n onboarding workflow)
-  registerOnboardingRoutes(app);
 
   // Auth Users
   app.get('/api/auth/users', (req, res) => {
@@ -1008,7 +829,7 @@ async function startServer() {
     app.get('/sitemap.xml', async (req, res) => {
       res.type('application/xml').send(buildSitemapXml(siteOrigin(req.headers as any, req.protocol), await loadLandingContent(), (await loadLandingPlans()).length > 0));
     });
-    app.get(['/', '/modules', '/modules/:key', '/smart-features', '/security', '/how-it-works', '/pricing'], async (req, res, next) => {
+    app.get(['/', '/features', '/security', '/how-it-works', '/pricing'], async (req, res, next) => {
       try {
         if (!isLandingRequest(req.path, req.query as any)) return next();
         const plans = await loadLandingPlans();
@@ -1053,7 +874,7 @@ async function startServer() {
   }
 
   const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`HR Document Governance Server running on http://0.0.0.0:${PORT} [mode: ${isCompiledServer ? 'production-bundle' : 'development-vite'}]`);
+    console.log(`Document Version Control server running on http://0.0.0.0:${PORT} [mode: ${isCompiledServer ? 'production-bundle' : 'development-vite'}]`);
 
     // Automated Background Re-Review Checker (runs shortly after server boot)
     setTimeout(async () => {
@@ -1077,19 +898,6 @@ async function startServer() {
       }
     }, 24 * 60 * 60 * 1000);
 
-    // Interview booking links: one reminder to the candidate, expiry, and telling HR. Only does anything when links exist.
-    setInterval(() => {
-      sweepBookings()
-        .then((r) => { if (r.reminded || r.expired || r.alerts) console.log(`[Scheduler] Booking links: ${r.reminded} reminded, ${r.expired} expired, ${r.alerts} alerts.`); })
-        .catch((err) => console.warn('[Scheduler] Booking pass error:', err?.message || err));
-    }, 30 * 60 * 1000);
-
-    // Hiring follow-ups: only companies that switched them on, only in working hours, once a day per person per task.
-    setInterval(() => {
-      runFollowUpsAll()
-        .then((r) => { if (r.sent || r.failed) console.log(`[Scheduler] Follow-ups: ${r.sent} sent, ${r.failed} failed.`); })
-        .catch((err) => console.warn('[Scheduler] Follow-up pass error:', err?.message || err));
-    }, 30 * 60 * 1000);
   });
 
   const handleShutdown = (signal: string) => {

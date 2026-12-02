@@ -61,10 +61,10 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
         effectiveDate: formatDDMMYYYY(ver.effectiveFrom || ver.createdAt),
         reReviewDate: verReviewDue,
         creationDate: formatDDMMYYYY(document.createdAt || ver.createdAt),
-        createdByName: ver.createdByName || document.createdByName || 'Amee Shah',
+        createdByName: ver.createdByName || document.createdByName || 'Unknown',
         approvedByName:
           ver.status === VersionStatus.PUBLISHED
-            ? (ver.reviewedByName || ver.publishedByName || 'Vishal Shah')
+            ? (ver.reviewedByName || ver.publishedByName || 'Authorized Approver')
             : 'Not yet approved',
         approvedDate:
           ver.status === VersionStatus.PUBLISHED && (ver.reviewedAt || ver.publishedAt)
@@ -475,7 +475,7 @@ export const DocumentDetailModal: React.FC<DocumentDetailModalProps> = ({
                     activeVersion.effectiveFrom || activeVersion.createdAt
                   ),
                   creationDate: formatDDMMYYYY(document.createdAt || activeVersion.createdAt),
-                  createdByName: activeVersion.createdByName || document.createdByName || 'Amee Shah',
+                  createdByName: activeVersion.createdByName || document.createdByName || 'Unknown',
                   approvedByName:
                     activeVersion.status === VersionStatus.PUBLISHED
                       ? (activeVersion.reviewedByName || activeVersion.publishedByName || 'Authorized Approver')

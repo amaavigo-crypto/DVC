@@ -15,7 +15,7 @@
  * company and permission again on every call.
  */
 import { hasAnyPerm } from './permissions.js';
-import { addDays, cleanText, daysBetween } from './leaveAgentTools.js';
+import { addDays, cleanText, daysBetween } from './util.js';
 
 export type DocumentToolAccess = 'all' | 'review' | 'compliance';
 export interface DocumentAgentTool { name: string; kind: 'read'; access: DocumentToolAccess; description: string; parameters: Record<string, any> }

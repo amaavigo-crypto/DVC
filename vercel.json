@@ -6,16 +6,8 @@
       "destination": "/api/landing?__k=page&__p=/"
     },
     {
-      "source": "/modules",
-      "destination": "/api/landing?__k=page&__p=/modules"
-    },
-    {
-      "source": "/modules/:key",
-      "destination": "/api/landing?__k=page&__p=/modules/:key"
-    },
-    {
-      "source": "/smart-features",
-      "destination": "/api/landing?__k=page&__p=/smart-features"
+      "source": "/features",
+      "destination": "/api/landing?__k=page&__p=/features"
     },
     {
       "source": "/security",
@@ -44,16 +36,6 @@
     {
       "source": "/((?!api/).*)",
       "destination": "/app-shell.html"
-    }
-  ],
-  "crons": [
-    {
-      "path": "/api/recruitment/hiring-daily",
-      "schedule": "30 3 * * *"
-    },
-    {
-      "path": "/api/pm/daily",
-      "schedule": "0 4 * * *"
     }
   ]
 }

@@ -139,7 +139,7 @@ export const ReviewDocumentModal: React.FC<ReviewDocumentModalProps> = ({
         effectiveDate: formatDDMMYYYY(version.effectiveFrom || version.createdAt),
         reReviewDate: versionReviewDue,
         creationDate: formatDDMMYYYY(master?.createdAt || version.createdAt),
-        createdByName: creator.name || version.createdByName || 'Amee Shah',
+        createdByName: creator.name || version.createdByName || 'Unknown',
         approvedByName:
           version.status === VersionStatus.PUBLISHED
             ? (version.reviewedByName || version.publishedByName || 'Authorized Approver')
@@ -873,7 +873,7 @@ export const ReviewDocumentModal: React.FC<ReviewDocumentModalProps> = ({
                         version.effectiveFrom || version.createdAt
                       ),
                       creationDate: formatDDMMYYYY(master?.createdAt || version.createdAt),
-                      createdByName: version.createdByName || master?.createdByName || 'Amee Shah',
+                      createdByName: version.createdByName || master?.createdByName || 'Unknown',
                       approvedByName:
                         version.status === VersionStatus.PUBLISHED
                           ? (version.reviewedByName || version.publishedByName || 'Authorized Approver')
@@ -998,7 +998,7 @@ export const ReviewDocumentModal: React.FC<ReviewDocumentModalProps> = ({
               <li className="flex items-start space-x-2">
                 <Check className="w-3.5 h-3.5 text-[#6050D0] mt-0.5 shrink-0" />
                 <span>
-                  <strong>Append & Save Dynamic Header/Footer:</strong> Injects official corporate header (Amaavigo, Document Name, Version, Effective Date: {formatDDMMYYYY(version.effectiveFrom || new Date())}) and approval footer (Created by: {version.createdByName || master?.createdByName || 'Amee Shah'}, Approved by: {currentUser.name}, Approved Date: {formatDDMMYYYY(new Date())}) directly into the saved file.
+                  <strong>Append & Save Dynamic Header/Footer:</strong> Injects official corporate header (Amaavigo, Document Name, Version, Effective Date: {formatDDMMYYYY(version.effectiveFrom || new Date())}) and approval footer (Created by: {version.createdByName || master?.createdByName || 'Unknown'}, Approved by: {currentUser.name}, Approved Date: {formatDDMMYYYY(new Date())}) directly into the saved file.
                 </span>
               </li>
               <li className="flex items-center space-x-2">

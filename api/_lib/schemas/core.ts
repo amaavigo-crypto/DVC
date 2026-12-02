@@ -86,4 +86,8 @@ export const core = {
     'When each signed-in person was last seen (one record per person, written at most hourly). Feeds the Founders Dashboard counts. Never read by the browser.',
     defineSchema({ uid: reqStr, companyId: reqStr, firstSeenAt: String, lastSeenAt: String }),
   ),
+
+  emailQuota: collection('Per-person hourly email send counter (rate limit). Document id = companyId_uid_hour.', defineSchema({ companyId: String, uid: String, hour: String, used: Number })),
+
+  aiUsage: collection('AI usage counters and cached AI answers per company (ids aiu_*, aic_*).', defineSchema({ companyId: String })),
 };

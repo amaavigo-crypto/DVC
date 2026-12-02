@@ -111,10 +111,10 @@ export const ReviewerDashboard: React.FC<ReviewerDashboardProps> = ({
         effectiveDate: formatDDMMYYYY(ver.effectiveFrom || ver.createdAt),
         reReviewDate: formatDDMMYYYY(ver.reviewDueDate, ''),
         creationDate: formatDDMMYYYY(parentMaster?.createdAt || ver.createdAt),
-        createdByName: creator.name || ver.createdByName || 'Amee Shah',
+        createdByName: creator.name || ver.createdByName || 'Unknown',
         approvedByName:
           ver.status === VersionStatus.PUBLISHED
-            ? (ver.reviewedByName || ver.publishedByName || 'Vishal Shah')
+            ? (ver.reviewedByName || ver.publishedByName || 'Authorized Approver')
             : 'Not yet approved',
         approvedDate:
           ver.status === VersionStatus.PUBLISHED && (ver.reviewedAt || ver.publishedAt)

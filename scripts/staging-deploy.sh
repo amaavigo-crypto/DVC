@@ -4,7 +4,7 @@
 #
 #   bash -s -- <commit>  < scripts/staging-deploy.sh
 #
-# It deploys into the folder the "hr-staging" PM2 app really runs from, not into a folder named in a secret.
+# It deploys into the folder the "dvc-staging" PM2 app really runs from, not into a folder named in a secret.
 # (A wrong DEPLOY_PATH once sent every staging deploy into the LIVE folder: GitHub showed success, staging never
 # changed and the live site served test code.) It stops, changing nothing, if that folder cannot be trusted.
 
@@ -12,7 +12,7 @@
 main() {
   set -euo pipefail
   local commit="${1:?commit to deploy is missing}"
-  local staging="${STAGING_APP:-hr-staging}" live="${LIVE_APP:-hr-portal}" port="${STAGING_PORT:-3001}"
+  local staging="${STAGING_APP:-dvc-staging}" live="${LIVE_APP:-dvc}" port="${STAGING_PORT:-3001}"
 
   # Prints "<working folder><TAB><script>" of a PM2 app, or nothing if there is no such app.
   app_paths() {

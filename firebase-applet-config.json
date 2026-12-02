@@ -1,12 +1,12 @@
 {
-  "projectId": "hr-2-a6c0a",
-  "appId": "1:731530268837:web:db33142e9e82f39c8abd4c",
-  "apiKey": "AIzaSyDaJJ_l4a97oRx2w1R0xKixuDlmigjINro",
-  "authDomain": "hr-2-a6c0a.firebaseapp.com",
+  "projectId": "REPLACE_WITH_YOUR_FIREBASE_PROJECT_ID",
+  "appId": "REPLACE_ME",
+  "apiKey": "REPLACE_ME",
+  "authDomain": "REPLACE_WITH_YOUR_FIREBASE_PROJECT_ID.firebaseapp.com",
   "firestoreDatabaseId": "(default)",
-  "storageBucket": "hr-2-a6c0a.firebasestorage.app",
-  "messagingSenderId": "731530268837",
-  "measurementId": "G-VRGCME0L0J",
+  "storageBucket": "",
+  "messagingSenderId": "",
+  "measurementId": "",
   "oAuthClientId": "",
   "recaptchaSiteKey": ""
 }

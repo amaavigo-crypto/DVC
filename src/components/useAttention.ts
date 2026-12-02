@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { homeService } from '../services/homeService';
-import { leaveService } from '../services/leaveService';
+import { notifyService } from '../services/notifyService';
 import type { AttentionResult } from '../../shared/attention';
 
 export interface UpdateRow { id: string; title: string; body: string; link?: string; read: boolean; createdAt: string }
@@ -30,7 +29,7 @@ export function useAttention(enabled: boolean): AttentionState {
     busy.current = true;
     setLoading(true);
     try {
-      const [a, u] = await Promise.allSettled([homeService.attention(), leaveService.notifications()]);
+      const [a, u] = await Promise.allSettled([notifyService.attention(), notifyService.inbox()]);
       if (a.status === 'fulfilled' && (a.value as any)?.groups) setAttention(a.value);
       if (u.status === 'fulfilled') { setUpdates(((u.value as any)?.items || []) as UpdateRow[]); setUnread(Number((u.value as any)?.unread || 0)); }
     } finally { busy.current = false; setLoading(false); }
@@ -46,7 +45,7 @@ export function useAttention(enabled: boolean): AttentionState {
   }, [enabled, refresh]);
 
   const markRead = useCallback(async (ids: string[] | 'all') => {
-    try { await leaveService.readNotifications(ids); } finally { await refresh(); }
+    try { await notifyService.markRead(ids); } finally { await refresh(); }
   }, [refresh]);
 
   return { attention, updates, unread, loading, badge: (attention?.total || 0) + unread, refresh, markRead };

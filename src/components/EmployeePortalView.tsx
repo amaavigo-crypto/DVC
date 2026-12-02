@@ -170,10 +170,10 @@ export const EmployeePortalView: React.FC<EmployeePortalViewProps> = ({
         effectiveDate: formatDDMMYYYY(ver.effectiveFrom || ver.createdAt),
         reReviewDate: formatDDMMYYYY(ver.reviewDueDate, ''),
         creationDate: formatDDMMYYYY(doc.createdAt || ver.createdAt),
-        createdByName: ver.createdByName || doc.processOwnerName || 'Amee Shah',
+        createdByName: ver.createdByName || doc.processOwnerName || 'Unknown',
         approvedByName:
           ver.status === VersionStatus.PUBLISHED
-            ? (ver.reviewedByName || ver.publishedByName || doc.documentOwnerName || 'Vishal Shah')
+            ? (ver.reviewedByName || ver.publishedByName || doc.documentOwnerName || 'Authorized Approver')
             : 'Not yet approved',
         approvedDate:
           ver.status === VersionStatus.PUBLISHED && (ver.reviewedAt || ver.publishedAt)

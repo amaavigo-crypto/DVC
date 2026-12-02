@@ -24,7 +24,7 @@ process.env.FIREBASE_SERVICE_ACCOUNT_JSON = process.env.FIREBASE_SERVICE_ACCOUNT
 const tokenFor = (uid: string) => ({ authorization: `Bearer ${b64({ uid, email: `${uid}@x.com`, ...(claims.get(uid) || {}) })}` });
 const PA = { authorization: `Bearer ${b64({ uid: 'platform', email: 'p@x.com', pa: true })}` };
 const call = (action: string, headers: any, body: any = {}, method = 'POST') => routeTenant({ method, action, headers, body, origin: 'https://app.example' } as any);
-const [M1, M2] = ALL_MODULE_KEYS;
+const [M1] = ALL_MODULE_KEYS;
 
 fdb.seed('accounts', 'acc1', { id: 'acc1', name: 'Group', ownerEmail: 'g@x.com', orgLimit: 1, groupAdminUids: ['g'], createdAt: 't', updatedAt: 't' });
 fdb.seed('accounts', 'acc2', { id: 'acc2', name: 'Other', ownerEmail: 'o@x.com', orgLimit: 1, groupAdminUids: [], createdAt: 't', updatedAt: 't' });
@@ -94,11 +94,11 @@ const sw = await call('switch-organisation', tokenFor('g'), { companyId: delta.i
 assert.equal(sw.status, 200); assert.equal(claims.get('g').cid, delta.id);
 
 // ---------------------------------------------------------------- account-level plan and modules reach every organisation
-const upd = await call('update-account', PA, { accountId: 'acc1', modules: [M1, M2], plan: 'business' });
+const upd = await call('update-account', PA, { accountId: 'acc1', modules: [M1], plan: 'business' });
 assert.equal(upd.status, 200, JSON.stringify(upd.json));
-for (const o of orgs('acc1')) { assert.deepEqual(o.modules, [M1, M2], `${o.name} modules`); assert.equal(o.plan, 'business'); }
+for (const o of orgs('acc1')) { assert.deepEqual(o.modules, [M1], `${o.name} modules`); assert.equal(o.plan, 'business'); }
 assert.deepEqual(orgs('acc2')[0].modules, [M1], 'other accounts are untouched');
-assert.deepEqual(fdb.all('accounts').find((a: any) => a.id === 'acc1')!.modules, [M1, M2]);
+assert.deepEqual(fdb.all('accounts').find((a: any) => a.id === 'acc1')!.modules, [M1]);
 assert.equal(upd.json.usersUpdated, 2, 'everyone in the account\'s organisations gets fresh claims (the two employees of Alpha)');
 assert.equal(claims.get('g').cid, 'A', 'a group admin who had switched is returned to their home organisation');
 assert.equal((await call('update-account', PA, { accountId: 'acc1', modules: ['not-a-module'] })).status, 400);
@@ -108,7 +108,7 @@ await call('update-account', PA, { accountId: 'acc1', orgLimit: 5 });
 const later = await call('create-organisation', tokenFor('g'), { name: 'Zeta Ltd', cloneFromCompanyId: 'A' });
 assert.equal(later.status, 200);
 const zeta = orgs('acc1').find((c: any) => c.name === 'Zeta Ltd')!;
-assert.deepEqual(zeta.modules, [M1, M2]); assert.equal(zeta.plan, 'business');
+assert.deepEqual(zeta.modules, [M1]); assert.equal(zeta.plan, 'business');
 
 // ---------------------------------------------------------------- listings
 const accts = await call('accounts', PA, {}, 'GET');

@@ -10,7 +10,6 @@
  */
 import {
   LANDING_PATHS,
-  MODULE_KEYS,
   SITE_NAME,
   normalizePath,
   resolveSeo,
@@ -33,31 +32,18 @@ export function siteOrigin(headers: Record<string, any>, fallbackProto = 'https'
   return host ? `${proto}://${host}` : '';
 }
 
-/** Public workflow links at the root use the app shell instead of the pre-rendered landing page. */
-export function isLandingRequest(path: string, query: Record<string, any> = {}): boolean {
-  if (['offer', 'screen', 'test', 'book', 'feedback', 'interview'].some((key) => key in query)) return false;
+/** True for the paths that have a pre-rendered landing page. */
+export function isLandingRequest(path: string, _query: Record<string, any> = {}): boolean {
   return seoKeyForPath(path) !== null;
 }
 
-function structuredData(path: string, origin: string, seo: { title: string; description: string }, overrides: LandingOverrides): string {
+function structuredData(path: string, origin: string, seo: { title: string; description: string }): string {
   const url = `${origin}${path === '/' ? '/' : path}`;
   const graph: any[] = [{ '@type': 'Organization', '@id': `${origin}/#organization`, name: SITE_NAME, url: `${origin}/` }];
   if (path === '/') {
     graph.push({ '@type': 'WebSite', '@id': `${origin}/#website`, url: `${origin}/`, name: SITE_NAME, publisher: { '@id': `${origin}/#organization` } });
   }
   graph.push({ '@type': 'WebPage', '@id': `${url}#webpage`, url, name: seo.title, description: seo.description, isPartOf: { '@id': `${origin}/#website` } });
-  const m = /^\/modules\/([a-z-]+)$/.exec(path);
-  if (m) {
-    const name = textFor(`mod.${m[1]}.name`, overrides);
-    graph.push({
-      '@type': 'BreadcrumbList',
-      itemListElement: [
-        { '@type': 'ListItem', position: 1, name: textFor('tpl.mod.crumb.home', overrides), item: `${origin}/` },
-        { '@type': 'ListItem', position: 2, name: textFor('tpl.mod.crumb.modules', overrides), item: `${origin}/modules` },
-        { '@type': 'ListItem', position: 3, name, item: url },
-      ],
-    });
-  }
   return `<script type="application/ld+json">${jsonForScript({ '@context': 'https://schema.org', '@graph': graph })}</script>`;
 }
 
@@ -83,7 +69,7 @@ function headTags(path: string, origin: string, overrides: LandingOverrides): { 
     `<meta name="twitter:description" content="${esc(seo.ogDescription)}" />`,
   );
   if (image) t.push(`<meta name="twitter:image" content="${esc(image)}" />`);
-  t.push(structuredData(path, origin, seo, overrides));
+  t.push(structuredData(path, origin, seo));
   return { title: seo.title, tags: t.join('\n    ') };
 }
 
@@ -124,17 +110,17 @@ export async function renderLandingPage(shell: string, urlPath: string, override
 }
 
 export function buildRobotsTxt(origin: string): string {
-  return ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /login', 'Disallow: /onboarding/', origin ? `Sitemap: ${origin}/sitemap.xml` : ''].filter(Boolean).join('\n') + '\n';
+  return ['User-agent: *', 'Allow: /', 'Disallow: /api/', 'Disallow: /login', origin ? `Sitemap: ${origin}/sitemap.xml` : ''].filter(Boolean).join('\n') + '\n';
 }
 
 export function buildSitemapXml(origin: string, overrides: LandingOverrides, hasPlans = false): string {
   const lastmod = overrides.updatedAt ? overrides.updatedAt.slice(0, 10) : '';
   const urls = LANDING_PATHS.filter((p) => (p !== '/pricing' || hasPlans) && !resolveSeo(seoKeyForPath(p)!, overrides).noindex).map((p) => {
-    const priority = p === '/' ? '1.0' : p.startsWith('/modules/') ? '0.7' : '0.8';
+    const priority = p === '/' ? '1.0' : '0.8';
     return `  <url><loc>${esc(`${origin}${p === '/' ? '/' : p}`)}</loc>${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}<priority>${priority}</priority></url>`;
   });
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
 }
 
 // Re-exported so server code has one place to import landing helpers from.
-export { stripHighlights, MODULE_KEYS };
+export { stripHighlights };

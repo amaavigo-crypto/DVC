@@ -47,20 +47,13 @@ for (const url of ['/api/landing?__k=page&__p=/', '/']) {
 }
 assert.equal(shellHits, 1, 'the shell is fetched once and then cached');
 
-// a module page and a page without saved SEO text
-const pay = await call('/modules/payroll', { __k: 'page', __p: '/modules/payroll' });
-assert.ok(pay.body.includes('<h1>Payroll that closes without the scramble.</h1>'));
-
-// Workflow links get the plain app shell and are never cached.
-for (const key of ['offer', 'book', 'feedback', 'interview']) {
-  const workflow = await call(`/?${key}=abc`, { __k: 'page', __p: '/', [key]: 'abc' });
-  assert.equal(workflow.body, SHELL, key);
-  assert.equal(workflow.headers['cache-control'], 'no-cache', key);
-}
+// a second page
+const feat = await call('/features', { __k: 'page', __p: '/features' });
+assert.ok(feat.body.includes('<h1>Everything you need to run <span>policy governance</span></h1>'));
 
 // sitemap and robots
 const sm = await call('/sitemap.xml', { __k: 'sitemap' });
-assert.ok(sm.body.includes(`<loc>http://${host}/modules/payroll</loc>`) && sm.body.includes('<lastmod>2026-11-16</lastmod>'));
+assert.ok(sm.body.includes(`<loc>http://${host}/features</loc>`) && sm.body.includes('<lastmod>2026-11-16</lastmod>'));
 const rb = await call('/robots.txt', { __k: 'robots' });
 assert.ok(rb.body.includes(`Sitemap: http://${host}/sitemap.xml`));
 

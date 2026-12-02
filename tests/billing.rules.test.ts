@@ -30,10 +30,10 @@ assert.deepEqual(checkProfile({ ...good, gstin: '27abcde1234f1z5' }, String).pro
 // ---- charges
 const { terms, problems } = cleanTerms({
   name: 'Growth', pricePerUser: 100, minimumCharge: 1500, setupFee: 500, cycles: [{ key: 'MONTHLY' }, { key: 'YEARLY', discountPct: 10 }],
-  features: ['leave', 'payroll', 'nonsense'], limits: { users: 50 }, trialDays: 14, trialFeatures: ['leave'],
+  features: ['documents', 'nonsense'], limits: { users: 50 }, trialDays: 14, trialFeatures: ['documents'],
 });
 assert.deepEqual(problems, []);
-assert.deepEqual(terms.features, ['leave', 'payroll']);
+assert.deepEqual(terms.features, ['documents']);
 assert.equal(cycleCharge(terms, 'MONTHLY', 20), 2000);
 assert.equal(cycleCharge(terms, 'MONTHLY', 5), 1500, 'minimum charge');
 assert.equal(cycleCharge(terms, 'YEARLY', 20), 21600, '10% off a year');
@@ -59,8 +59,8 @@ assert.equal(isExpired(sub, at('2026-12-31T23:58:59')), false);
 assert.equal(isExpired(sub, at('2026-12-31T23:59:00')), true);
 assert.equal(serviceState(sub, at('2026-12-10T10:00:00')), 'ACTIVE');
 assert.equal(serviceState(sub, at('2026-12-24T10:00:00')), 'EXPIRING');
-assert.deepEqual(effectiveFeatures({ ...sub, status: 'TRIAL' }), ['leave']);
-assert.deepEqual(effectiveFeatures(sub), ['leave', 'payroll']);
+assert.deepEqual(effectiveFeatures({ ...sub, status: 'TRIAL' }), ['documents']);
+assert.deepEqual(effectiveFeatures(sub), ['documents']);
 
 // ---- reminders: 7 days, 3 days, last day; once each; none after expiry
 assert.equal(dueReminder(sub, at('2026-12-23T09:00:00')), null);

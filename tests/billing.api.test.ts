@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { __useFakeAdmin } from '../api/_lib/firebaseAdmin.ts';
 import { FakeFirestore } from './fakeFirestore.ts';
 import { routeTenant } from '../api/_lib/tenantAdmin.ts';
-import { routeTasks } from '../api/_lib/taskApi.ts';
 import { requireActiveTenant } from '../api/_lib/authContext.ts';
 import { clearAccessCache } from '../api/_lib/access.ts';
 import { runBillingDaily } from '../api/_lib/billingApi.ts';
@@ -62,13 +61,12 @@ async function main() {
   assert.equal(earlyCompany.name, 'early birds ltd', 'company names are kept as typed');
   const earlyProfile = fdb.all('companyProfiles').find((p) => p.companyId === early.companyId)!;
   assert.equal(earlyProfile.branches[0].name, 'Navi Mumbai');
-  assert.ok(!fdb.all('leaveSettings').length, 'registering never creates leave locations');
 
   // ---- plans: only the platform admin manages them; only published ones are public
   const plan = {
     name: 'Starter', description: 'For small teams', pricePerUser: 100, minimumCharge: 0, setupFee: 500,
     cycles: [{ key: 'MONTHLY', discountPct: 0 }, { key: 'YEARLY', discountPct: 10 }],
-    features: ['leave', 'payroll'], limits: { users: 10, organisations: 1, aiCallsPerMonth: 2, storageGb: 0 }, trialDays: 14, highlights: ['Email support'],
+    features: ['documents'], limits: { users: 10, organisations: 1, aiCallsPerMonth: 2, storageGb: 0 }, trialDays: 14, highlights: ['Email support'],
     active: true, isPublic: false,
   };
   await refused(api('billing-plan-save', as(Object.keys(Object.fromEntries(users))[0]), { plan }), 403);
@@ -88,18 +86,12 @@ async function main() {
   const sub = () => fdb.all('subscriptions').find((s) => s.accountId === `acc_${cid}`)!;
   assert.equal(sub().status, 'TRIAL');
   assert.equal(sub().endDate, addDays(istDate(), 13));
-  assert.deepEqual(fdb.all('companies').find((c) => c.id === cid)!.modules, [], 'documents and hiring are not in this plan');
-  assert.ok(!users.get(boss)!.claims.perms.some((p: string) => p.startsWith('doc.') || p === 'talent.view'));
+  assert.deepEqual(fdb.all('companies').find((c) => c.id === cid)!.modules, ['document-version-control']);
   const me = await okay(api('me', as(boss)));
-  assert.deepEqual(me.features, ['leave', 'payroll']);
+  assert.deepEqual(me.features, ['documents']);
   assert.equal(me.ended, null);
-  await refused(api('update-company-modules', PLATFORM, { companyId: cid, modules: ['talent-acquisition'] }), 400, /plan/);
 
   // ---- modules outside the plan are refused by the server, not just hidden
-  const tasks: any = await routeTasks({ method: 'GET', action: 'me', headers: as(boss), query: {} });
-  assert.equal(tasks.status, 403);
-  assert.match(tasks.json.error, /Tasks is not part/);
-  await refused(api('data-list', as(boss), { collection: 'documents' }), 403, /not part/);
   await okay(api('data-list', as(boss), { collection: 'departments' }));
 
   // ---- the user limit
@@ -124,8 +116,7 @@ async function main() {
   assert.equal(info.subscription.planName, 'Starter');
   assert.equal(info.subscription.stateLabel, 'Trial');
   assert.deepEqual(info.usage.users, { used: 2, limit: 2 });
-  assert.equal(info.modules.find((m: any) => m.key === 'payroll').included, true);
-  assert.equal(info.modules.find((m: any) => m.key === 'tasks').included, false);
+  assert.equal(info.modules.find((m: any) => m.key === 'documents').included, true);
 
   // ---- requests change nothing by themselves
   await refused(api('billing-request', as(boss), { kind: 'ADD_USERS', seats: 2 }), 400, /higher total/);
@@ -168,7 +159,7 @@ async function main() {
   assert.equal(fdb.all('billingDocs').filter((d) => d.kind === 'TAX_INVOICE').length, 1);
 
   // ---- another company cannot read this one's invoice
-  await okay(api('approve-company', PLATFORM, { companyId: early.companyId, modules: ['talent-acquisition'] }));
+  await okay(api('approve-company', PLATFORM, { companyId: early.companyId, modules: ['document-version-control'] }));
   const earlyBoss = byEmail('boss@early.com')!.uid;
   await refused(api('billing-doc', as(earlyBoss), { docId: paid.invoice.id }), 404);
   await okay(api('billing-doc', as(boss), { docId: paid.invoice.id }));

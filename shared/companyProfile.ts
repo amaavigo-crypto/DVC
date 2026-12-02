@@ -37,8 +37,6 @@ export interface Branch extends Address {
   name: string;
   phone?: Phone;
   email?: string;
-  /** Set only when HR or the company admin chose to use this branch as a leave location. */
-  leaveLocationId?: string;
 }
 export interface CompanyProfile {
   mobile: Phone;
@@ -113,7 +111,6 @@ export function cleanBranch(b: any, id: string): Branch {
   const out: Branch = { id, name: branchNameCase(b?.name), ...cleanAddress(b) };
   if (phone.number) out.phone = phone;
   if (email) out.email = email;
-  if (b?.leaveLocationId) out.leaveLocationId = text(b.leaveLocationId, 60);
   return out;
 }
 

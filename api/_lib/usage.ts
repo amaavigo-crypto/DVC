@@ -18,14 +18,10 @@ export async function companiesOfAccount(accountId: string): Promise<any[]> {
 }
 
 export async function companyUsers(companyId: string): Promise<number> {
-  const [people, exits] = await Promise.all([
-    db().collection('employees').where('companyId', '==', companyId).get(),
-    db().collection('lifecycleExits').where('companyId', '==', companyId).where('status', '==', 'COMPLETED').get(),
-  ]);
-  const left = new Set(exits.docs.map((d: any) => String(d.data().uid)));
+  const people = await db().collection('employees').where('companyId', '==', companyId).get();
   return people.docs.filter((d: any) => {
     const e = d.data() as any;
-    return e.active !== false && !!e.authUid && !left.has(String(e.authUid));
+    return e.active !== false && !!e.authUid;
   }).length;
 }
 

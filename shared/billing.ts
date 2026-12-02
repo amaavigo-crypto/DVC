@@ -9,15 +9,6 @@
 
 export const FEATURES = [
   { key: 'documents', label: 'Document Version Control', about: 'Policies and documents with versions, approvals, acknowledgements and compliance tracking.', legacy: 'document-version-control' },
-  { key: 'hiring', label: 'Hiring', about: 'Requisitions, candidates, interviews, offers, onboarding and hiring automation.', legacy: 'talent-acquisition' },
-  { key: 'leave', label: 'Leave & Attendance', about: 'Leave applications and approvals, balances, check-in and check-out, holidays and reports.' },
-  { key: 'payroll', label: 'Payroll', about: 'Salary structures, monthly runs, payslips, tax, claims and statutory files.' },
-  { key: 'people', label: 'People: onboarding, exits and letters', about: 'Onboarding tasks, resignations and clearance, and HR letters. Employee records are always included.' },
-  { key: 'performance', label: 'Performance', about: 'Targets, check-ins, reviews and development plans.' },
-  { key: 'hrbp', label: 'HR Business Partner', about: 'Organisation planning, talent review, engagement, learning, succession and project planning.' },
-  { key: 'tasks', label: 'Tasks', about: 'My tasks, boards, projects and dashboards.' },
-  { key: 'wellbeing', label: 'Wellbeing', about: 'Short games for a break, with a team skill picture for HR.' },
-  { key: 'assistant', label: 'Ask HR assistant', about: 'A chat assistant that answers from the company\'s own records and policies.' },
 ] as const;
 export type FeatureKey = (typeof FEATURES)[number]['key'];
 export const FEATURE_KEYS: string[] = FEATURES.map((f) => f.key);

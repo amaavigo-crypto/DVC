@@ -79,7 +79,7 @@ const POLICIES: Record<string, Policy> = {
 
 /** Collections that belong to one module of a plan. Everything else is shared by all plans. */
 const COLLECTION_FEATURE: Record<string, FeatureKey> = {
-  documents: 'documents', versions: 'documents', acknowledgments: 'documents', documentSuggestions: 'documents', requisitions: 'hiring',
+  documents: 'documents', versions: 'documents', acknowledgments: 'documents', documentSuggestions: 'documents',
 };
 
 /** Once the subscription has ended only the company record can be read; a module outside the plan cannot be read or written. */

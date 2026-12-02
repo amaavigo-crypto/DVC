@@ -24,11 +24,9 @@ import { getLandingContentRoute, saveLandingContentRoute, undoLandingContentRout
 import { adminApp, adminAuth, adminDb, isAdminConfigured } from './firebaseAdmin.js';
 import { authenticate, requirePermission, requirePlatformAdmin, authErrorResponse, AuthError, type AuthContext } from './authContext.js';
 import { dispatchLiveEmail } from './serverEmail.js';
-import { syncDepartmentManagers, syncDepartmentManagersQuietly } from './deptManager.js';
 import { nextFreeEmployeeCode } from '../../shared/employeeCode.js';
 import { accountIdFor, backfillAccounts, newAccountDoc, releaseAccountIfEmpty, type AccountDoc } from './accounts.js';
 import { routeOrgAction, requireGroupAdmin } from './orgAdmin.js';
-import { routeTransferAction } from './orgTransfer.js';
 import {
   ALL_MODULE_KEYS,
   DEFAULT_ROLE_TEMPLATES,
@@ -233,8 +231,6 @@ export async function nextEmployeeId(companyId: string): Promise<string> {
   const ref = db().collection('companies').doc(companyId);
   // Codes can be edited by hand (People > Directory), so skip any code someone already holds instead of repeating it.
   const taken = (await db().collection('employees').where('companyId', '==', companyId).get()).docs.map((d: any) => String((d.data() as any).empId || ''));
-  // Codes onboarding has already given to a joiner are reserved too.
-  (await db().collection('onboardings').where('companyId', '==', companyId).get()).docs.forEach((d: any) => taken.push(String((d.data() as any).employeeId || '')));
   return db().runTransaction(async (tx) => {
     const c = (await tx.get(ref)).data() as CompanyDoc;
     const next = nextFreeEmployeeCode(c.employeeIdPrefix, c.nextEmployeeNumber || 1, taken);
@@ -729,8 +725,6 @@ async function createUserInternal(actor: AuthContext, companyId: string, body: a
     await db().collection('employees').doc(user.uid).delete().catch(() => {});
     throw err;
   }
-  // A new person in a department reports to that department's head.
-  if (departmentId) await syncDepartmentManagersQuietly(companyId, { uids: [user.uid] });
 
   let invite: { link: string; emailed: boolean } | null = null;
   let inviteError: string | undefined;
@@ -939,11 +933,6 @@ async function updateUser(headers: Record<string, any>, body: any, origin?: stri
     await ref.update(updates);
   }
   await syncUser(current.authUid, { company, roles });
-  // Moving department changes who the person reports to; switching a person on or off can change what their department's members report to.
-  const movedDepartment = body.departmentId !== undefined && String(updates.departmentId ?? '') !== String(current.departmentId || '');
-  const switched = nextActive !== (current.active !== false);
-  if (movedDepartment) await syncDepartmentManagersQuietly(companyId, { uids: [current.authUid] });
-  if (switched && current.departmentId) await syncDepartmentManagersQuietly(companyId, { departmentId: current.departmentId });
   if (!nextActive || (emailChanged && current.authUid !== actor.uid)) await adminAuth().revokeRefreshTokens(current.authUid);
 
   let invite: { emailed: boolean; inviteLink?: string } | undefined;
@@ -1072,20 +1061,11 @@ async function saveDepartment(headers: Record<string, any>, body: any): Promise<
     const batch = db().batch();
     people.docs.forEach((p) => batch.update(p.ref, { departmentName: name, updatedAt: ts }));
     await batch.commit();
-    // A new head (or none) changes who everyone in the department reports to, unless their manager was picked by hand.
-    await syncDepartmentManagersQuietly(companyId, { departmentId: id });
     return ok({ departmentId: id });
   }
   const newDeptId = newId('dep');
   await db().collection('departments').doc(newDeptId).set({ id: newDeptId, companyId, name, headUserId, createdAt: ts, updatedAt: ts });
   return ok({ departmentId: newDeptId });
-}
-
-/** Applies every department head to the people in their department (those whose manager was not picked by hand). */
-async function syncManagers(headers: Record<string, any>): Promise<TenantResult> {
-  const actor = await requirePermission(headers, 'departments.manage');
-  const updated = await syncDepartmentManagers(actor.companyId!, { all: true });
-  return ok({ updated });
 }
 
 async function deleteDepartment(headers: Record<string, any>, body: any): Promise<TenantResult> {
@@ -1225,14 +1205,14 @@ export async function routeTenant(r: TenantRequest): Promise<TenantResult> {
 
     if (r.method === 'POST' && action === 'signup') return await signup(b, origin);
     if (action.startsWith('billing-')) return await routeBilling({ method: r.method, action, headers, body: b }, { syncCompanyUsers });
-    if (action.startsWith('company-profile-') || action === 'company-branch-leave') {
+    if (action.startsWith('company-profile-')) {
       return await routeCompanyProfile({ method: r.method, action, headers, body: b });
     }
     if (r.method === 'GET' && action === 'me') return await me(headers);
     if (r.method === 'GET' && action === 'companies') return await listCompanies(headers);
     if (r.method === 'GET' && action === 'accounts') return await listAccounts(headers);
     const orgDeps = { syncUser: (uid: string) => syncUser(uid), nextEmployeeId };
-    const orgResult = (await routeOrgAction(r.method, action, headers, b, orgDeps)) ?? (await routeTransferAction(r.method, action, headers, b, orgDeps));
+    const orgResult = await routeOrgAction(r.method, action, headers, b, orgDeps);
     if (orgResult) return orgResult as TenantResult;
 
     if (r.method !== 'POST') return fail(405, 'Method not allowed.');
@@ -1253,7 +1233,6 @@ export async function routeTenant(r: TenantRequest): Promise<TenantResult> {
       case 'resend-invite': return await resendInvite(headers, b, origin);
       case 'save-department': return await saveDepartment(headers, b);
       case 'delete-department': return await deleteDepartment(headers, b);
-      case 'sync-managers': return await syncManagers(headers);
       case 'save-role': return await saveRole(headers, b);
       case 'delete-role': return await deleteRole(headers, b);
       default: return fail(404, `Unknown tenant action "${action}".`);

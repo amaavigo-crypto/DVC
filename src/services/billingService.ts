@@ -52,5 +52,4 @@ export interface ProfileResponse {
 export const companyApi = {
   get: (companyId?: string) => call<ProfileResponse>('company-profile-get', { companyId }),
   save: (profile: CompanyProfile, companyId?: string) => call<{ profile: CompanyProfile; problems?: Problems }>('company-profile-save', { profile, companyId }),
-  branchLeave: (branchId: string, use: boolean) => call<{ profile: CompanyProfile }>('company-branch-leave', { branchId, use }),
 };

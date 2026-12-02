@@ -61,7 +61,7 @@ function databaseName(uri: string): string {
   const explicit = (process.env.MONGODB_DB || '').trim();
   if (explicit) return explicit;
   const m = uri.match(/^mongodb(?:\+srv)?:\/\/[^/]+\/([^?]+)/);
-  return m && m[1] ? decodeURIComponent(m[1]) : 'hr_governance';
+  return m && m[1] ? decodeURIComponent(m[1]) : 'dvc';
 }
 
 async function getDb(): Promise<Db> {
