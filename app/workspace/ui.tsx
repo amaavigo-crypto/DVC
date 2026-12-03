@@ -25,7 +25,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 
 export const labels: Record<Role, string> = { admin: 'Company Admin', author: 'Author', reviewer: 'Reviewer', publisher: 'Publisher', reader: 'Reader' };
 export const dateLabel = (date: string) => date
-  ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(date)) : '—';
+  ? new Intl.DateTimeFormat('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }).format(new Date(date)) : '—';
 export const findPerson = (people: Person[], id: string) => people.find((p) => p._id === id)?.name || 'Former member';
 export const short = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase()).join('');
 

@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, Building2, ChevronRight, ClipboardCheck, Files, FileStack, FolderOpen, History, LayoutDashboard, ListChecks, LogOut, MessageSquarePlus, PenLine, Plus, RefreshCw, Users } from 'lucide-react';
+import { Bell, Building2, ClipboardCheck, Files, FileStack, FolderOpen, History, LayoutDashboard, ListChecks, LogOut, MessageSquarePlus, Users } from 'lucide-react';
 import { authClient, command, request } from '@/lib/client';
 import { audience, can, type WorkspaceData } from '@/lib/model';
 import { CompanyPanel, PlatformPanel } from './admin';
@@ -78,7 +78,7 @@ export function Workspace() {
   const leave = async () => { try { await signOut(await authClient()); } finally { router.replace('/login'); } };
   const open = (id: string, versionId?: string) => setDetail({ id, versionId });
 
-  if (!data || error) return <main className="auth-page"><Link className="brand auth-brand" href="/"><span><Files size={20}/></span>DVC</Link>
+  if (!data || error) return <main className="auth-page"><Link className="brand auth-brand" href="/"><span><Files size={15}/></span>DVC</Link>
     <div className="auth-card"><h1>{loading ? 'Opening workspace' : 'Workspace unavailable'}</h1>
     {error && <div className="error" role="alert">{error}</div>}{!loading && <button className="button secondary" onClick={leave}>Return to sign in</button>}</div></main>;
 
@@ -98,30 +98,31 @@ export function Workspace() {
   const revisionDocument = uploading?.documentId ? data.documents.find((item) => item._id === uploading.documentId) : undefined;
   const pending = notices(data);
   const readerOnly = !canReview && !canAdmin;
+  const counts: Record<string, number> = { library: activeDocuments.length, review: inReview, suggestions: data.suggestions.filter((item) => item.status === 'OPEN').length };
   const revisable = activeDocuments.filter((item) => canArchive || item.ownerId === data.person._id);
 
   return <div className="app-shell">
     <aside className="sidebar">
-      <Link className="brand" href="/"><span><Files size={20}/></span>DVC</Link>
+      <Link className="brand" href="/"><span><Files size={15}/></span>DVC</Link>
       <div className="workspace-label"><small>Workspace</small><strong>{data.company?.name || 'Platform administration'}</strong></div>
       <nav aria-label="Workspace navigation">
         {platform ? <button className="nav-selected"><Building2 size={18}/> Clients</button> : tabs
           .filter(({ id }) => (id !== 'review' || canReview) && (id !== 'audit' || canAudit) && (id !== 'settings' || canAdmin))
           .map(({ id, label, Icon }) => <button key={id} aria-current={tab === id ? 'page' : undefined} className={tab === id ? 'nav-selected' : ''}
-            onClick={() => setTab(id)}><Icon size={18}/><span>{id === 'home' && readerOnly ? 'My policies' : label}</span>{id === 'review' && inReview > 0 && <small>{inReview}</small>}{id === 'home' && pending.length > 0 && <small>{pending.length}</small>}</button>)}
+            onClick={() => setTab(id)}><Icon size={17}/><span className="nav-label">{id === 'home' && readerOnly ? 'My policies' : label}</span>{counts[id] > 0 && <small>{counts[id]}</small>}</button>)}
       </nav>
       <div className="sidebar-bottom"><span className="avatar">{short(data.person.name)}</span><div><strong>{data.person.name}</strong><small>{platform ? 'Platform administrator' : canAdmin ? 'Company administrator' : data.person.email}</small></div>
         <button type="button" className="icon-button" onClick={leave} aria-label="Sign out"><LogOut size={17}/></button></div>
     </aside>
     <div className="workspace-main">
-      <header className="topbar"><div><span>{platform ? 'Platform' : data.company?.name}</span><ChevronRight size={15}/><strong>{platform ? 'Clients' : selected.label}</strong></div>
-        <div className="topbar-actions"><button type="button" className="icon-button bell" aria-label={`Notifications${pending.length ? ` (${pending.length})` : ''}`} onClick={() => setBell(true)}><Bell size={19}/>{pending.length > 0 && <span className="bell-dot">{pending.length > 9 ? '9+' : pending.length}</span>}</button>
-        <button type="button" className="button secondary" onClick={refresh} disabled={refreshing}><RefreshCw size={15}/> {refreshing ? 'Refreshing…' : 'Refresh'}</button></div></header>
+      <header className="topbar"><div><span>{platform ? 'Platform' : data.company?.name}</span><span>/</span><strong>{platform ? 'Clients' : selected.label}</strong></div>
+        <div className="topbar-actions"><button type="button" className="icon-button bell" aria-label={`Notifications${pending.length ? ` (${pending.length})` : ''}`} onClick={() => setBell(true)}><Bell size={17}/>{pending.length > 0 && <span className="bell-dot">{pending.length > 9 ? '9+' : pending.length}</span>}</button>
+        <button type="button" className="button secondary" onClick={refresh} disabled={refreshing}>{refreshing ? 'Refreshing…' : 'Refresh'}</button></div></header>
       <main className="workspace-content">
         {notice && <div className="notice" role="status">{notice}</div>}
         {platform ? <PlatformPanel data={data} act={act}/> : <>
-          {tab !== 'home' && tab !== 'compliance' && <div className="page-heading"><div><p className="eyebrow">Document workspace</p><h1>{selected.label}</h1>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
-          {tab === 'library' && can(data.person, 'doc.create') && <><button className="button secondary" onClick={() => setWriting({})}><PenLine size={18}/> Create in editor</button> <button className="button primary" onClick={() => setUploading({})}><Plus size={18}/> New document</button></>}</div>}
+          {tab !== 'home' && tab !== 'compliance' && <div className="page-heading"><div><h1>{selected.label}</h1>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
+          {tab === 'library' && can(data.person, 'doc.create') && <div className="page-actions"><button className="button secondary" onClick={() => setWriting({})}>Create in editor</button><button className="button primary" onClick={() => setUploading({})}>New document</button></div>}</div>}
           {tab === 'home' && (readerOnly ? <MyPolicies data={data} open={open} act={act} go={(id) => setTab(id as typeof tab)}/>
             : <StaffHome data={data} open={open} go={(id) => setTab(id as typeof tab)} newDocument={() => setUploading({})}/>)}
           {tab === 'library' && <>
