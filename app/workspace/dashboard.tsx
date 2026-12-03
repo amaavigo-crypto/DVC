@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, Eye, FileText, GitBranch, Layers, MessageSquarePlus, Plus, RotateCcw, ShieldCheck, Users } from 'lucide-react';
-import { audience, has, type DocumentRecord, type Version, type WorkspaceData } from '@/lib/model';
+import { audience, can, type DocumentRecord, type Version, type WorkspaceData } from '@/lib/model';
 import type { Act } from './library';
 import { Chip, HeroCard, KpiCard, KpiGrid, Progress, Tabs } from './chrome';
 import { dateLabel, Empty, findPerson, StatusBadge } from './ui';
@@ -70,8 +70,8 @@ export function MyPolicies({ data, open, act, go }: { data: WorkspaceData; open:
 export function StaffHome({ data, open, go, newDocument }: { data: WorkspaceData; open: (id: string, versionId?: string) => void; go: (tab: string) => void; newDocument: () => void }) {
   const me = data.person;
   const { documents, versions } = scope(data);
-  const canAuthor = has(me, 'author');
-  const approver = has(me, 'reviewer', 'publisher');
+  const canAuthor = can(me, 'doc.create');
+  const approver = can(me, 'doc.review', 'doc.publish');
   const count = (status: Version['status']) => versions.filter((version) => version.status === status).length;
   const pending = versions.filter((version) => version.status === 'IN_REVIEW' || version.status === 'APPROVED');
   const dueSoon = versions.filter((version) => version.status === 'PUBLISHED' && soon(version));
@@ -127,7 +127,7 @@ export function StaffHome({ data, open, go, newDocument }: { data: WorkspaceData
           <KpiCard icon={MessageSquarePlus} tone="blue" label="Open suggestions" value={openSuggestions} onClick={() => go('suggestions')}/>
           <KpiCard icon={GitBranch} tone="green" label="Departments" value={data.departments.length}/>
         </KpiGrid>
-        {has(me, 'admin') && <p style={{ padding: '0 1rem 1rem', color: 'var(--muted)' }}><ShieldCheck size={14} style={{ verticalAlign: '-2px' }}/> Every action is written to the audit trail.</p>}
+        {can(me, 'audit.view') && <p style={{ padding: '0 1rem 1rem', color: 'var(--muted)' }}><ShieldCheck size={14} style={{ verticalAlign: '-2px' }}/> Every action is written to the audit trail.</p>}
       </section>
     </div>
   </>;

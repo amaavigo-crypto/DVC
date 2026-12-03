@@ -3,7 +3,8 @@ import { applicationDefault, cert, getApps, initializeApp } from 'firebase-admin
 import { getAuth } from 'firebase-admin/auth';
 import { GridFSBucket, MongoClient, type ClientSession, type Db } from 'mongodb';
 import nodemailer from 'nodemailer';
-import type { AuditEvent, Company, Identity, Person } from './model';
+import { roleDefsFor } from './roles';
+import { defaultRoles, withPermissions, type AuditEvent, type Company, type Identity, type Person } from './model';
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -51,10 +52,11 @@ export async function actor(req: Request) {
 
   const { client, db } = await database();
   const identity = await db.collection<Identity>('identities').findOne({ provider: identityProvider(), subject });
-  const person = identity && await db.collection<Person>('people').findOne({ _id: identity.userId, active: true });
-  if (!person) throw new HttpError(403, 'This account does not have an active DVC invitation.');
-  const company = person.companyId ? await db.collection<Company>('companies').findOne({ _id: person.companyId, active: true }) : null;
-  if (!person.platform && !company) throw new HttpError(403, 'Your company workspace is suspended.');
+  const stored = identity && await db.collection<Person>('people').findOne({ _id: identity.userId, active: true });
+  if (!stored) throw new HttpError(403, 'This account does not have an active DVC invitation.');
+  const company = stored.companyId ? await db.collection<Company>('companies').findOne({ _id: stored.companyId, active: true }) : null;
+  if (!stored.platform && !company) throw new HttpError(403, 'Your company workspace is suspended.');
+  const person = withPermissions(stored, stored.companyId ? await roleDefsFor(db, stored.companyId) : defaultRoles);
   return { client, db, person, company };
 }
 export type Context = Awaited<ReturnType<typeof actor>>;

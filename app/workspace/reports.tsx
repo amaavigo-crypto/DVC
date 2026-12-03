@@ -1,7 +1,7 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import { BellRing, CheckCircle2, Clock, Download, FileText, Plus, ShieldCheck, Users } from 'lucide-react';
-import { audience, has, type WorkspaceData } from '@/lib/model';
+import { audience, can, type WorkspaceData } from '@/lib/model';
 import type { Act } from './library';
 import { Chip, HeroCard, KpiCard, KpiGrid, Pagination, Progress, Tabs } from './chrome';
 import { dateLabel, Empty, exportCsv, findPerson, Modal, StatusBadge } from './ui';
@@ -59,8 +59,8 @@ export function Compliance({ data, open, act }: { data: WorkspaceData; open: (id
     return data.people.filter((person) => audience(person, doc)).map((person) => ({ doc, version, person, ack: acknowledged.get(person._id) }));
   });
   const signed = all.filter((row) => row.ack).length;
-  const admin = has(data.person, 'admin');
-  const sender = has(data.person, 'admin', 'publisher');
+  const admin = can(data.person, 'compliance.signoff');
+  const sender = can(data.person, 'compliance.remind');
   const text = query.trim().toLowerCase();
   const rows = all.filter(({ person, doc, ack }) => (!onlyPending || !ack) && (!department || person.departmentId === department) &&
     `${person.name} ${person.email} ${doc.title} ${doc.code}`.toLowerCase().includes(text));
@@ -147,7 +147,7 @@ export function Suggestions({ data, act }: { data: WorkspaceData; act: Act }) {
     <section className="panel">
       {data.suggestions.length ? <ul className="simple-list">{data.suggestions.map((item) => <li key={item._id}><div><strong>{item.title}</strong><p>{item.body}</p>
         <small>{item.authorName} · {dateLabel(item.at)}{item.note && ` · ${item.note}`}</small></div><div className="inline-actions"><span className="badge">{item.status}</span>
-        {item.status === 'OPEN' && has(data.person, 'reviewer', 'publisher') && <button className="text-button" onClick={() => setForm({ id: item._id, title: item.title })}>Review</button>}</div></li>)}</ul> :
+        {item.status === 'OPEN' && can(data.person, 'suggestion.review') && <button className="text-button" onClick={() => setForm({ id: item._id, title: item.title })}>Review</button>}</div></li>)}</ul> :
       <Empty title="No suggestions yet"/>}
     </section>
     {form && <Modal title={form === 'new' ? 'New suggestion' : `Review ${form.title}`} close={close}>

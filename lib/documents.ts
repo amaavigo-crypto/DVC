@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import { diffLines } from 'diff';
 import type { ClientSession } from 'mongodb';
-import { audience, categories, has, incrementVersion, nextStatus, seesVersion, type Acknowledgement, type Comment, type Company, type Department, type DocumentRecord, type Person, type Suggestion, type Version, type WorkflowAction } from './model';
+import { audience, categories, can, incrementVersion, nextStatus, seesVersion, type Acknowledgement, type Comment, type Company, type Department, type DocumentRecord, type Person, type Suggestion, type Version, type WorkflowAction } from './model';
 import { HttpError, audit, bucket, id, now, text, transaction, type Context } from './server';
 import { tenant } from './workspace';
 import { wordText } from './docx';
@@ -31,7 +31,7 @@ export async function visibleVersion(ctx: Context, versionId: string, session?: 
 }
 
 function authorFor(ctx: Context, doc: DocumentRecord | null) {
-  if (!has(ctx.person, 'author') || (doc && (doc.archived || (!has(ctx.person, 'admin') && doc.ownerId !== ctx.person._id)))) {
+  if (!can(ctx.person, 'doc.create') || (doc && (doc.archived || (!can(ctx.person, 'doc.archive') && doc.ownerId !== ctx.person._id)))) {
     throw new HttpError(403, 'You cannot add a version to this document.');
   }
 }
@@ -173,7 +173,7 @@ export async function transition(ctx: Context, action: WorkflowAction, data: Rec
 }
 
 export async function archiveDocument(ctx: Context, data: Record<string, unknown>) {
-  if (!has(ctx.person, 'admin')) throw new HttpError(403, 'Company administrators only.');
+  if (!can(ctx.person, 'doc.archive')) throw new HttpError(403, 'You cannot archive or restore documents.');
   if (typeof data.archived !== 'boolean') throw new HttpError(400, 'Choose archive or restore.');
   await transaction(ctx, async (session) => {
     const doc = await documentAt(ctx, text(data.documentId, 100, 'Document'), session);
@@ -190,8 +190,9 @@ export async function acknowledge(ctx: Context, data: Record<string, unknown>) {
     const { doc, version } = await visibleVersion(ctx, versionId, session);
     if (doc.archived || !doc.acknowledge || doc.publishedId !== versionId || version.status !== 'PUBLISHED') throw new HttpError(409, 'This version is not awaiting acknowledgement.');
     const other = text(data.userId, 100, 'User', false);
+    if (!can(ctx.person, 'doc.acknowledge') && !(other && other !== ctx.person._id)) throw new HttpError(403, 'You cannot acknowledge documents.');
     const person = other && other !== ctx.person._id
-      ? has(ctx.person, 'admin') && await ctx.db.collection<Person>('people').findOne({ _id: other, companyId: doc.companyId }, { session })
+      ? can(ctx.person, 'compliance.signoff') && await ctx.db.collection<Person>('people').findOne({ _id: other, companyId: doc.companyId }, { session })
       : ctx.person;
     if (!person || !audience(person, doc)) throw new HttpError(403, 'This acknowledgement is outside your access.');
     const ackId = `${versionId}:${person._id}`;
@@ -223,7 +224,7 @@ export async function suggest(ctx: Context, data: Record<string, unknown>) {
 }
 
 export async function decideSuggestion(ctx: Context, data: Record<string, unknown>) {
-  if (!has(ctx.person, 'reviewer', 'publisher')) throw new HttpError(403, 'You cannot review suggestions.');
+  if (!can(ctx.person, 'suggestion.review')) throw new HttpError(403, 'You cannot review suggestions.');
   if (data.status !== 'ACCEPTED' && data.status !== 'DECLINED') throw new HttpError(400, 'Choose accept or decline.');
   const status = data.status;
   const note = text(data.note, 2000, 'Response', false);
@@ -268,7 +269,7 @@ export async function compare(ctx: Context, data: Record<string, unknown>) {
 
 export async function addComment(ctx: Context, data: Record<string, unknown>) {
   const { doc, version } = await visibleVersion(ctx, text(data.versionId, 100, 'Version'));
-  if (doc.archived || !has(ctx.person, 'author', 'reviewer', 'publisher')) throw new HttpError(403, 'You cannot comment on this version.');
+  if (doc.archived || !can(ctx.person, 'doc.comment')) throw new HttpError(403, 'You cannot comment on this version.');
   const body = text(data.body, 3000, 'Comment');
   await transaction(ctx, async (session) => {
     await ctx.db.collection<Comment>('comments').insertOne({
@@ -285,7 +286,7 @@ export async function resolveComment(ctx: Context, data: Record<string, unknown>
   const comment = await comments.findOne({ _id: text(data.commentId, 100, 'Comment'), companyId: tenant(ctx) });
   if (!comment) throw new HttpError(404, 'Comment not found.');
   const { doc, version } = await visibleVersion(ctx, comment.versionId);
-  if (doc.archived || !has(ctx.person, 'author', 'reviewer', 'publisher')) throw new HttpError(403, 'You cannot update this comment.');
+  if (doc.archived || !can(ctx.person, 'doc.comment')) throw new HttpError(403, 'You cannot update this comment.');
   await transaction(ctx, async (session) => {
     await comments.updateOne({ _id: comment._id, companyId: comment.companyId },
       data.resolved ? { $set: { resolved: true, resolvedBy: ctx.person._id } } : { $set: { resolved: false }, $unset: { resolvedBy: '' } }, { session });

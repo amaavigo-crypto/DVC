@@ -6,7 +6,7 @@ import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { useCallback, useEffect, useState } from 'react';
 import { Bell, Building2, ChevronRight, ClipboardCheck, Files, FileStack, FolderOpen, History, LayoutDashboard, ListChecks, LogOut, MessageSquarePlus, Plus, RefreshCw, Users } from 'lucide-react';
 import { authClient, command, request } from '@/lib/client';
-import { audience, has, type WorkspaceData } from '@/lib/model';
+import { audience, can, type WorkspaceData } from '@/lib/model';
 import { CompanyPanel, PlatformPanel } from './admin';
 import { DocumentDetail, Library, UploadDialog, type Act } from './library';
 import { FileLibrary } from './file-library';
@@ -81,8 +81,10 @@ export function Workspace() {
     {error && <div className="error" role="alert">{error}</div>}{!loading && <button className="button secondary" onClick={leave}>Return to sign in</button>}</div></main>;
 
   const platform = data.person.platform;
-  const canManage = has(data.person, 'admin');
-  const canReview = has(data.person, 'author', 'reviewer', 'publisher');
+  const canAdmin = can(data.person, 'users.manage', 'departments.manage', 'roles.manage');
+  const canAudit = can(data.person, 'audit.view');
+  const canArchive = can(data.person, 'doc.archive');
+  const canReview = can(data.person, 'doc.create', 'doc.review', 'doc.publish');
   const selected = tabs.find((item) => item.id === tab) || tabs[0];
   const activeDocuments = data.documents.filter((doc) => !doc.archived);
   const published = activeDocuments.filter((doc) => doc.publishedId);
@@ -93,8 +95,8 @@ export function Workspace() {
   const document = detail && data.documents.find((item) => item._id === detail.id);
   const revisionDocument = uploading?.documentId ? data.documents.find((item) => item._id === uploading.documentId) : undefined;
   const pending = notices(data);
-  const readerOnly = !canReview && !canManage;
-  const revisable = activeDocuments.filter((item) => canManage || item.ownerId === data.person._id);
+  const readerOnly = !canReview && !canAdmin;
+  const revisable = activeDocuments.filter((item) => canArchive || item.ownerId === data.person._id);
 
   return <div className="app-shell">
     <aside className="sidebar">
@@ -102,11 +104,11 @@ export function Workspace() {
       <div className="workspace-label"><small>Workspace</small><strong>{data.company?.name || 'Platform administration'}</strong></div>
       <nav aria-label="Workspace navigation">
         {platform ? <button className="nav-selected"><Building2 size={18}/> Clients</button> : tabs
-          .filter(({ id }) => (id !== 'review' || canReview) && (!['audit', 'settings'].includes(id) || canManage))
+          .filter(({ id }) => (id !== 'review' || canReview) && (id !== 'audit' || canAudit) && (id !== 'settings' || canAdmin))
           .map(({ id, label, Icon }) => <button key={id} aria-current={tab === id ? 'page' : undefined} className={tab === id ? 'nav-selected' : ''}
             onClick={() => setTab(id)}><Icon size={18}/><span>{id === 'home' && readerOnly ? 'My policies' : label}</span>{id === 'review' && inReview > 0 && <small>{inReview}</small>}{id === 'home' && pending.length > 0 && <small>{pending.length}</small>}</button>)}
       </nav>
-      <div className="sidebar-bottom"><span className="avatar">{short(data.person.name)}</span><div><strong>{data.person.name}</strong><small>{platform ? 'Platform administrator' : canManage ? 'Company administrator' : data.person.email}</small></div>
+      <div className="sidebar-bottom"><span className="avatar">{short(data.person.name)}</span><div><strong>{data.person.name}</strong><small>{platform ? 'Platform administrator' : canAdmin ? 'Company administrator' : data.person.email}</small></div>
         <button type="button" className="icon-button" onClick={leave} aria-label="Sign out"><LogOut size={17}/></button></div>
     </aside>
     <div className="workspace-main">
@@ -117,19 +119,19 @@ export function Workspace() {
         {notice && <div className="notice" role="status">{notice}</div>}
         {platform ? <PlatformPanel data={data} act={act}/> : <>
           {tab !== 'home' && tab !== 'compliance' && <div className="page-heading"><div><p className="eyebrow">Document workspace</p><h1>{selected.label}</h1>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
-          {tab === 'library' && has(data.person, 'author') && <button className="button primary" onClick={() => setUploading({})}><Plus size={18}/> New document</button>}</div>}
+          {tab === 'library' && can(data.person, 'doc.create') && <button className="button primary" onClick={() => setUploading({})}><Plus size={18}/> New document</button>}</div>}
           {tab === 'home' && (readerOnly ? <MyPolicies data={data} open={open} act={act} go={(id) => setTab(id as typeof tab)}/>
             : <StaffHome data={data} open={open} go={(id) => setTab(id as typeof tab)} newDocument={() => setUploading({})}/>)}
           {tab === 'library' && <>
             <Library data={data} open={open}/>
           </>}
-          {tab === 'files' && <FileLibrary key={data.person._id} canAuthor={has(data.person, 'author')} documents={revisable} revision={libraryRefresh}
+          {tab === 'files' && <FileLibrary key={data.person._id} canAuthor={can(data.person, 'doc.create')} documents={revisable} revision={libraryRefresh}
             use={(source, documentId) => { setDetail(undefined); setUploading({ source, documentId }); }}/>}
           {tab === 'review' && canReview && <ReviewQueue data={data} open={open}/>}
           {tab === 'compliance' && <Compliance data={data} open={open} act={act}/>}
           {tab === 'suggestions' && <Suggestions data={data} act={act}/>}
-          {tab === 'audit' && canManage && <Audit data={data}/>}
-          {tab === 'settings' && canManage && <CompanyPanel data={data} act={act}/>}
+          {tab === 'audit' && canAudit && <Audit data={data}/>}
+          {tab === 'settings' && canAdmin && <CompanyPanel data={data} act={act}/>}
           <footer className="workspace-footer">Document Version Control <span>·</span> {dateLabel(new Date().toISOString())}</footer>
         </>}
       </main>

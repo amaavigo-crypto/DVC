@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { audience, has, type Acknowledgement, type Company, type DocumentRecord, type Person, type Version } from './model';
+import { audience, can, type Acknowledgement, type Company, type DocumentRecord, type Person, type Version } from './model';
 import { HttpError, audit, database, id, now, text, type Context } from './server';
 import { tenant } from './workspace';
 
@@ -42,7 +42,7 @@ async function outstanding(db: Awaited<ReturnType<typeof database>>['db'], compa
 /** Admins and publishers can nudge everyone who has not acknowledged a published version (or all of them). */
 export async function remind(ctx: Context, data: Record<string, unknown>) {
   const companyId = tenant(ctx);
-  if (!has(ctx.person, 'admin', 'publisher')) throw new HttpError(403, 'Only administrators and publishers can send reminders.');
+  if (!can(ctx.person, 'compliance.remind')) throw new HttpError(403, 'You cannot send reminders.');
   const mail = mailer();
   if (!mail) throw new HttpError(503, 'Email is not configured. Set SMTP_URL to send reminders.');
   const versionId = text(data.versionId, 100, 'Version', false) || undefined;

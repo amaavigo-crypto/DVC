@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Archive, CheckCircle2, Download, FileText, GitCompareArrows, MessageSquare, Plus, Search, ShieldCheck, UploadCloud } from 'lucide-react';
 import { command, request, upload } from '@/lib/client';
-import { audience, categories, has, nextStatus, states, workflow, type DocumentRecord, type Version, type WorkflowAction, type WorkspaceData } from '@/lib/model';
+import { audience, categories, can, nextStatus, states, workflow, type DocumentRecord, type Version, type WorkflowAction, type WorkspaceData } from '@/lib/model';
 import { Chip, Pagination, Tabs } from './chrome';
 import { dateLabel, Empty, findPerson, Modal, StatusBadge } from './ui';
 import { documentFileTypes, type LibraryFile } from '@/lib/library-model';
@@ -37,7 +37,7 @@ export function Library({ data, open }: { data: WorkspaceData; open: (id: string
       <label className="search"><Search size={18}/><input aria-label="Search documents" placeholder="Search by title or code" value={query} onChange={(e) => reset(setQuery)(e.target.value)}/></label>
       <select aria-label="Category" value={category} onChange={(e) => reset(setCategory)(e.target.value)}><option value="">All categories</option>{categories.map((item) => <option key={item}>{item}</option>)}</select>
       <select aria-label="Status" value={status} onChange={(e) => reset(setStatus)(e.target.value)}><option value="">All statuses</option>{Object.entries(states).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-      {has(data.person, 'admin') && <label className="check"><input type="checkbox" checked={archived} onChange={(e) => reset(setArchived)(e.target.checked)}/> Archived</label>}
+      {can(data.person, 'doc.archive') && <label className="check"><input type="checkbox" checked={archived} onChange={(e) => reset(setArchived)(e.target.checked)}/> Archived</label>}
     </div>
     {matching.length ? <><div className="table-wrap"><table><thead><tr><th>Document</th><th>Category</th><th>Version</th><th>Status</th><th>Owner</th><th>Updated</th></tr></thead><tbody>
       {matching.slice((page - 1) * 10, page * 10).map(({ doc, version }) => <tr key={doc._id}><td><button className="document-link" onClick={() => open(doc._id)}><span className="file-icon"><FileText size={19}/></span><span><strong>{doc.title}</strong><small>{doc.code}</small></span></button></td>
@@ -134,8 +134,8 @@ export function DocumentDetail({ data, doc, initialVersionId, close, revision, a
   const [preview, setPreview] = useState<{ url: string; name: string; mime: string; word: boolean } | null>(null);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
   const mine = data.person;
-  const canRevise = !doc.archived && has(mine, 'author') && (has(mine, 'admin') || doc.ownerId === mine._id);
-  const staff = has(mine, 'author', 'reviewer', 'publisher');
+  const canRevise = !doc.archived && can(mine, 'doc.create') && (can(mine, 'doc.archive') || doc.ownerId === mine._id);
+  const staff = can(mine, 'doc.create', 'doc.review', 'doc.publish');
   const thread = version ? data.comments.filter((item) => item.versionId === version._id) : [];
   const unresolved = thread.filter((item) => !item.resolved).length;
   const activity = data.audit.filter((event) => event.target === doc.code);
@@ -174,7 +174,7 @@ export function DocumentDetail({ data, doc, initialVersionId, close, revision, a
         {doc.description && <p>{doc.description}</p>}
         <div className="form-actions split">
           {canRevise && <button className="button secondary" disabled={busy} onClick={revision}><Plus size={16}/> New revision</button>}
-          {has(mine, 'admin') && <button className="button secondary" disabled={busy} onClick={() => run(() => act('archiveDocument', { documentId: doc._id, archived: !doc.archived }))}><Archive size={16}/> {doc.archived ? 'Restore document' : 'Archive document'}</button>}
+          {can(mine, 'doc.archive') && <button className="button secondary" disabled={busy} onClick={() => run(() => act('archiveDocument', { documentId: doc._id, archived: !doc.archived }))}><Archive size={16}/> {doc.archived ? 'Restore document' : 'Archive document'}</button>}
         </div>
         {version && <>
           <div className="version-box">
