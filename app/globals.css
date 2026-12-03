@@ -137,7 +137,7 @@ td small { display:block; color:var(--muted); margin-top:.22rem }
 .form-actions.split { justify-content:flex-start }
 .flow { display:grid; gap:.9rem }
 .form-grid,.role-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem }
-.modal { width:min(650px,calc(100% - 1.4rem)); color:var(--ink); background:#fff; border:1px solid var(--border); border-radius:12px; padding:0; max-height:calc(100svh - 2rem); box-shadow:0 30px 90px #17112760; overflow:auto }
+.modal { margin:auto; width:min(650px,calc(100% - 1.4rem)); color:var(--ink); background:#fff; border:1px solid var(--border); border-radius:12px; padding:0; max-height:calc(100svh - 2rem); box-shadow:0 30px 90px #17112760; overflow:auto }
 .modal.wide { width:min(1120px,calc(100% - 1.4rem)) }
 .modal::backdrop { background:#2016347c }
 .modal-head { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; padding:1rem 1.2rem; border-bottom:1px solid var(--border); position:sticky; top:0; background:#fff; z-index:1 }
@@ -196,10 +196,10 @@ td small { display:block; color:var(--muted); margin-top:.22rem }
 .kpi.amber em { color:#92400E }
 .kpi.rose em { color:#B91C1C }
 .kpi.blue em { color:#1E40AF }
-.tabs { display:flex; gap:1.6rem; border-bottom:1px solid var(--border); overflow-x:auto }
+.tabs { display:flex; gap:1.6rem; border-bottom:1px solid var(--border); overflow-x:auto; overflow-y:hidden }
 .tabs button { position:relative; display:flex; align-items:center; gap:.5rem; border:0; background:transparent; padding:.75rem 0; font-weight:700; font-size:.92rem; color:#3d3a50; white-space:nowrap }
 .tabs button.on { color:var(--purple) }
-.tabs button.on::after { content:""; position:absolute; left:0; right:0; bottom:-1px; height:2px; border-radius:2px; background:var(--purple) }
+.tabs button.on::after { content:""; position:absolute; left:0; right:0; bottom:0; height:2px; border-radius:2px; background:var(--purple) }
 .tab-count { min-width:1.3rem; height:1.3rem; padding:0 .4rem; display:inline-grid; place-items:center; border-radius:999px; background:var(--purple); color:#fff; font-size:.72rem }
 .chip { display:inline-flex; align-items:center; gap:.3rem; padding:3px 10px; border-radius:999px; font-size:.75rem; font-weight:600; background:#F3F4F6; color:#374151; white-space:nowrap }
 .chip.violet { background:var(--purple-pale); color:var(--purple-dark) }

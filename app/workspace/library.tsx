@@ -20,7 +20,7 @@ const actionLabels: Record<WorkflowAction, string> = {
 };
 
 const fileTag = (name: string) => /\.pdf$/i.test(name) ? 'PDF' : /\.docx?$/i.test(name) ? 'DOC' : (name.split('.').pop() || 'FILE').slice(0, 4).toUpperCase();
-const field = 'h-10 rounded-lg border border-gray-300 bg-white px-3.5 text-sm text-gray-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
+const field = 'h-10 rounded-lg border border-gray-300 bg-white pl-3.5 pr-9 text-sm text-gray-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
 const pageSize = 8;
 
 export function Library({ data, open }: { data: WorkspaceData; open: (id: string) => void }) {
