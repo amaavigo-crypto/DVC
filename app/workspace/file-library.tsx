@@ -130,7 +130,7 @@ function Directory({ entries, people, departments, current, change, choose, load
     },
   } : {};
 
-  const check = (entry: LibraryEntry) => manage && <input type="checkbox" className="h-4 w-4 accent-brand-600" aria-label={`Select ${entry.name}`}
+  const check = (entry: LibraryEntry) => manage && <input type="checkbox" className={`h-4 w-4 accent-brand-600 transition-opacity focus:opacity-100 ${manage.selected.size ? '' : 'opacity-0 group-hover:opacity-100'}`} aria-label={`Select ${entry.name}`}
     checked={manage.selected.has(entry._id)} onChange={() => manage.toggle(entry._id)} onClick={(event) => event.stopPropagation()}/>;
   const menu = (entry: LibraryEntry) => manage && <EntryMenu entry={entry} act={(action) => manage.act(entry, action)}/>;
   const duplicate = (entry: LibraryEntry) => entry.kind === 'file' && (entry.copies || 1) > 1 &&
@@ -142,7 +142,7 @@ function Directory({ entries, people, departments, current, change, choose, load
     const selected = !!manage?.selected.has(entry._id);
     const over = hover === entry._id && entry.kind === 'folder';
     return <div key={entry._id} {...draggable(entry)} {...(entry.kind === 'folder' ? dropOn(entry._id) : {})}
-      className={`relative rounded-xl border bg-white transition ${over ? 'border-brand-600 bg-brand-tint' : selected ? 'border-brand-600 ring-2 ring-brand-100' : 'border-gray-200 hover:border-brand-300'}`}>
+      className={`group relative rounded-xl border bg-white transition ${over ? 'border-brand-600 bg-brand-tint' : selected ? 'border-brand-600 ring-2 ring-brand-100' : 'border-gray-200 hover:border-brand-300'}`}>
       {manage && <span className="absolute left-3 top-3.5 z-10">{check(entry)}</span>}
       {manage && <span className="absolute right-2 top-2.5 z-10">{menu(entry)}</span>}
       {entry.kind === 'folder'
@@ -198,7 +198,7 @@ function Directory({ entries, people, departments, current, change, choose, load
             onChange={(event) => manage.setAll(event.target.checked ? allIds : [])}/></th>}
           {head('name', 'Name')}{!picker && <><th className="px-3 py-3">Uploaded by</th>{head('date', 'Added')}{head('size', 'Size')}<th className="w-10"/></>}</tr></thead><tbody>
           {ordered.map((entry) => <tr key={entry._id} {...draggable(entry)} {...(entry.kind === 'folder' ? dropOn(entry._id) : {})}
-            className={`border-b border-gray-100 last:border-0 ${manage?.selected.has(entry._id) || hover === entry._id ? 'bg-brand-tint' : 'hover:bg-gray-50'}`}>
+            className={`group border-b border-gray-100 last:border-0 ${manage?.selected.has(entry._id) || hover === entry._id ? 'bg-brand-tint' : 'hover:bg-gray-50'}`}>
             {manage && <td className="px-4 py-2.5">{check(entry)}</td>}
             <td className="px-3 py-2.5"><button type="button" className="flex min-w-0 items-center gap-3 text-left" onClick={() => open(entry)}>
               {entry.kind === 'folder' ? folderIcon(entry, 22) : <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-gray-100 text-[10px] font-bold text-gray-600">{tag(entry.name)}</span>}
