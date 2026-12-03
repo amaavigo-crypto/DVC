@@ -6,6 +6,7 @@ import { tenant } from './workspace';
 import { wordText } from './docx';
 import { compareTexts } from './compare';
 import { anchorable, cleanAnchor } from './anchor';
+import { cleanHtml, docxFromClean, plainText, serialize } from './html';
 import { fileNameOf, uploadStream, writeFile } from './files';
 import { stampPdf } from './stamp';
 import { libraryFile } from './file-library';
@@ -50,7 +51,7 @@ export async function useLibraryFile(ctx: Context, data: Record<string, unknown>
 }
 
 async function saveVersion(ctx: Context, data: Record<string, unknown>, source: {
-  name: string; open: () => Readable; signal?: AbortSignal; sha256?: string;
+  name: string; open: () => Readable; signal?: AbortSignal; sha256?: string; extra?: Record<string, unknown>;
 }) {
   const companyId = tenant(ctx);
   const existingId = text(data.documentId, 100, 'Document', false);
@@ -100,7 +101,7 @@ async function saveVersion(ctx: Context, data: Record<string, unknown>, source: 
       }
       await versions.insertOne({
         _id: versionId, fileReference, companyId, documentId, number, sequence, status: 'DRAFT', fileName, size, mime,
-        sha256, authorId: ctx.person._id, createdAt, effectiveOn, reviewDueOn, summary,
+        sha256, authorId: ctx.person._id, createdAt, effectiveOn, reviewDueOn, summary, ...source.extra,
       }, { session });
       await audit(ctx, doc ? 'VERSION_UPLOADED' : 'DOCUMENT_CREATED', code, `v${number} · ${fileName}`, session);
       return { documentId, versionId };
@@ -111,6 +112,33 @@ async function saveVersion(ctx: Context, data: Record<string, unknown>, source: 
     if (referenced) return { documentId, versionId };
     throw error;
   }
+}
+
+const maxEditorHtml = 400_000;
+
+/** Save what was written in the built-in editor: the HTML is cleaned, kept for later editing, and rendered to a Word file. */
+export async function saveEditorVersion(ctx: Context, data: Record<string, unknown>) {
+  authorFor(ctx, null);
+  const html = typeof data.html === 'string' ? data.html : '';
+  if (html.length > maxEditorHtml) throw new HttpError(400, 'This document is too large for the editor. Upload it as a file instead.');
+  const clean = cleanHtml(html);
+  if (!plainText(clean).trim()) throw new HttpError(400, 'Write something in the document before saving.');
+  const existingId = text(data.documentId, 100, 'Document', false);
+  const existing = existingId ? await documentAt(ctx, existingId) : null;
+  const code = existing?.code || text(data.code, 70, 'Document code').toUpperCase();
+  const title = existing?.title || text(data.title, 160, 'Title');
+  const buffer = await docxFromClean(clean, title);
+  const safe = code.replace(/[^A-Z0-9._-]/g, '-').toLowerCase();
+  return saveVersion(ctx, data, { name: `${safe}.docx`, open: () => Readable.from(buffer), extra: { editorHtml: serialize(clean), editable: true } });
+}
+
+/** The saved editor HTML of a version, for opening it as the starting point of a new revision. */
+export async function editorSource(ctx: Context, data: Record<string, unknown>) {
+  const { doc, version } = await visibleVersion(ctx, text(data.versionId, 100, 'Version'));
+  authorFor(ctx, doc);
+  const stored = await ctx.db.collection<Version & { editorHtml?: string }>('versions').findOne({ _id: version._id, companyId: doc.companyId }, { projection: { editorHtml: 1 } });
+  if (!stored?.editorHtml) throw new HttpError(404, 'This version was uploaded as a file, so it cannot be opened in the editor.');
+  return { html: stored.editorHtml };
 }
 
 export async function openFile(ctx: Context, versionId: string, original = true) {

@@ -27,7 +27,7 @@ export async function workspace(ctx: Context): Promise<WorkspaceData> {
   const roleDefs = await roleDefsFor(db, companyId);
   const [docs, versions, people, departments, acknowledgements, history, suggestions, comments] = await Promise.all([
     db.collection<DocumentRecord>('documents').find({ companyId }).sort({ title: 1 }).toArray(),
-    db.collection<Version>('versions').find({ companyId }).project<Version>({ fileReference: 0, stampedReference: 0 }).sort({ sequence: -1 }).toArray(),
+    db.collection<Version>('versions').find({ companyId }).project<Version>({ fileReference: 0, stampedReference: 0, editorHtml: 0 }).sort({ sequence: -1 }).toArray(),
     fullDirectory ? db.collection<Person>('people').find({ companyId }).sort({ name: 1 }).toArray() : Promise.resolve([person]),
     db.collection<Department>('departments').find({ companyId }).sort({ name: 1 }).toArray(),
     db.collection<Acknowledgement>('acknowledgements').find(fullDirectory ? { companyId } : { companyId, userId: person._id }).toArray(),

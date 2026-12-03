@@ -44,3 +44,7 @@ export async function upload<T = { documentId: string; versionId: string }>(file
   return (await request(path, { method: 'POST', body: file,
     headers: { 'Content-Type': 'application/octet-stream', 'x-dvc-metadata': encodeURIComponent(JSON.stringify({ ...data, fileName: file.name })) } })).json();
 }
+
+export async function editorCommand<T = Record<string, unknown>>(action: 'save' | 'source', data: Record<string, unknown>): Promise<T> {
+  return (await request('/api/editor', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, action }) })).json();
+}

@@ -72,6 +72,8 @@ export interface Version {
   summary: string; reviewNote?: string; reviewerId?: string; publishedAt?: string; publishedBy?: string;
   /** True once a controlled copy with a company header and footer was generated at publication (PDF files). */
   stamped?: boolean;
+  /** True when the version was written in the built-in editor, so its HTML is kept for editing as a new revision. */
+  editable?: boolean;
 }
 export interface Acknowledgement { _id: string; companyId: string; documentId: string; versionId: string; userId: string; at: string; recordedBy?: string }
 export interface Comment { anchor?: { quote: string; prefix: string; suffix: string }; _id: string; companyId: string; documentId: string; versionId: string; authorId: string; authorName: string; body: string; at: string; resolved: boolean; resolvedBy?: string }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Archive, CheckCircle2, Download, FileText, MessageSquare, Plus, Search, ShieldCheck, UploadCloud } from 'lucide-react';
+import { Archive, CheckCircle2, Download, FileText, MessageSquare, PenLine, Plus, Search, ShieldCheck, UploadCloud } from 'lucide-react';
 import { command, request, upload } from '@/lib/client';
 import { audience, categories, can, nextStatus, states, workflow, type DocumentRecord, type Version, type WorkflowAction, type WorkspaceData } from '@/lib/model';
 import { Chip, Pagination, Tabs } from './chrome';
@@ -121,8 +121,8 @@ function WordPreview({ url, onError }: { url: string; onError: () => void }) {
 
 const wordMime = (version: Version) => version.fileName.toLowerCase().endsWith('.docx');
 
-export function DocumentDetail({ data, doc, initialVersionId, close, revision, act, refresh }: {
-  data: WorkspaceData; doc: DocumentRecord; initialVersionId?: string; close: () => void; revision: () => void; act: Act; refresh: () => Promise<void>;
+export function DocumentDetail({ data, doc, initialVersionId, close, revision, edit, act, refresh }: {
+  data: WorkspaceData; doc: DocumentRecord; initialVersionId?: string; close: () => void; revision: () => void; edit: (versionId: string) => void; act: Act; refresh: () => Promise<void>;
 }) {
   const versions = data.versions.filter((version) => version.documentId === doc._id);
   const first = versions[0];
@@ -179,6 +179,7 @@ export function DocumentDetail({ data, doc, initialVersionId, close, revision, a
         {doc.description && <p>{doc.description}</p>}
         <div className="form-actions split">
           {canRevise && <button className="button secondary" disabled={busy} onClick={revision}><Plus size={16}/> New revision</button>}
+          {canRevise && version?.editable && <button className="button secondary" disabled={busy} onClick={() => edit(version._id)}><PenLine size={16}/> Edit v{version.number} as new revision</button>}
           {can(mine, 'doc.archive') && <button className="button secondary" disabled={busy} onClick={() => run(() => act('archiveDocument', { documentId: doc._id, archived: !doc.archived }))}><Archive size={16}/> {doc.archived ? 'Restore document' : 'Archive document'}</button>}
         </div>
         {version && <>

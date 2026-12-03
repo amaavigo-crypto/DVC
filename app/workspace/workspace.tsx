@@ -4,11 +4,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { useCallback, useEffect, useState } from 'react';
-import { Bell, Building2, ChevronRight, ClipboardCheck, Files, FileStack, FolderOpen, History, LayoutDashboard, ListChecks, LogOut, MessageSquarePlus, Plus, RefreshCw, Users } from 'lucide-react';
+import { Bell, Building2, ChevronRight, ClipboardCheck, Files, FileStack, FolderOpen, History, LayoutDashboard, ListChecks, LogOut, MessageSquarePlus, PenLine, Plus, RefreshCw, Users } from 'lucide-react';
 import { authClient, command, request } from '@/lib/client';
 import { audience, can, type WorkspaceData } from '@/lib/model';
 import { CompanyPanel, PlatformPanel } from './admin';
 import { DocumentDetail, Library, UploadDialog, type Act } from './library';
+import { EditorDialog } from './editor';
 import { FileLibrary } from './file-library';
 import type { LibraryFile } from '@/lib/library-model';
 import { Audit, Compliance, ReviewQueue, Suggestions } from './reports';
@@ -37,6 +38,7 @@ export function Workspace() {
   const [loading, setLoading] = useState(true);
   const [detail, setDetail] = useState<{ id: string; versionId?: string }>();
   const [uploading, setUploading] = useState<{ documentId?: string; source?: LibraryFile }>();
+  const [writing, setWriting] = useState<{ documentId?: string; fromId?: string }>();
   const [libraryRefresh, setLibraryRefresh] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const load = useCallback(async () => {
@@ -119,7 +121,7 @@ export function Workspace() {
         {notice && <div className="notice" role="status">{notice}</div>}
         {platform ? <PlatformPanel data={data} act={act}/> : <>
           {tab !== 'home' && tab !== 'compliance' && <div className="page-heading"><div><p className="eyebrow">Document workspace</p><h1>{selected.label}</h1>{selected.subtitle && <p>{selected.subtitle}</p>}</div>
-          {tab === 'library' && can(data.person, 'doc.create') && <button className="button primary" onClick={() => setUploading({})}><Plus size={18}/> New document</button>}</div>}
+          {tab === 'library' && can(data.person, 'doc.create') && <><button className="button secondary" onClick={() => setWriting({})}><PenLine size={18}/> Create in editor</button> <button className="button primary" onClick={() => setUploading({})}><Plus size={18}/> New document</button></>}</div>}
           {tab === 'home' && (readerOnly ? <MyPolicies data={data} open={open} act={act} go={(id) => setTab(id as typeof tab)}/>
             : <StaffHome data={data} open={open} go={(id) => setTab(id as typeof tab)} newDocument={() => setUploading({})}/>)}
           {tab === 'library' && <>
@@ -137,8 +139,11 @@ export function Workspace() {
       </main>
     </div>
     {bell && <NotificationDrawer items={pending} close={() => setBell(false)} pick={(item) => { setBell(false); if (item.docId) open(item.docId, item.versionId); else if (item.tab) setTab(item.tab as typeof tab); }}/>}
-    {document && !uploading && <DocumentDetail key={`${document._id}:${detail?.versionId || ''}`} data={data} doc={document}
-      initialVersionId={detail?.versionId} close={() => setDetail(undefined)} revision={() => setUploading({ documentId: document._id })} act={act} refresh={refresh}/>}
+    {document && !uploading && !writing && <DocumentDetail key={`${document._id}:${detail?.versionId || ''}`} data={data} doc={document}
+      initialVersionId={detail?.versionId} close={() => setDetail(undefined)} revision={() => setUploading({ documentId: document._id })} edit={(fromId) => { setDetail(undefined); setWriting({ documentId: document._id, fromId }); }} act={act} refresh={refresh}/>}
+    {writing && <EditorDialog data={data} document={writing.documentId ? data.documents.find((item) => item._id === writing.documentId) : undefined}
+      from={writing.fromId ? data.versions.find((item) => item._id === writing.fromId) : undefined} close={() => setWriting(undefined)}
+      saved={({ documentId, versionId }) => { setWriting(undefined); setDetail({ id: documentId, versionId }); setTab('library'); void refresh(); }}/>}
     {uploading && <UploadDialog data={data} document={revisionDocument} source={uploading.source} close={() => setUploading(undefined)}
       saved={({ documentId, versionId }) => { setUploading(undefined); setDetail({ id: documentId, versionId }); setTab('library'); void refresh(); }}/>}
   </div>;
