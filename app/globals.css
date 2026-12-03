@@ -151,6 +151,7 @@ td small { display:block; color:var(--muted); margin-top:.22rem }
 .flow { display:grid; gap:.9rem }
 .form-grid,.role-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.8rem }
 .modal { width:min(650px,calc(100% - 1.4rem)); color:var(--ink); background:#fff; border:1px solid var(--border); border-radius:17px; padding:0; max-height:calc(100svh - 2rem); box-shadow:0 30px 90px #17112760; overflow:auto }
+.modal.wide { width:min(1120px,calc(100% - 1.4rem)) }
 .modal::backdrop { background:#2016347c }
 .modal-head { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; padding:1rem 1.2rem; border-bottom:1px solid var(--border); position:sticky; top:0; background:#fff; z-index:1 }
 .modal-head h2 { font-size:1.32rem; overflow-wrap:anywhere }

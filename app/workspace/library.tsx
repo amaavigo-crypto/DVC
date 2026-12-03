@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Archive, CheckCircle2, Download, FileText, GitCompareArrows, MessageSquare, Plus, Search, ShieldCheck, UploadCloud } from 'lucide-react';
+import { Archive, CheckCircle2, Download, FileText, MessageSquare, Plus, Search, ShieldCheck, UploadCloud } from 'lucide-react';
 import { command, request, upload } from '@/lib/client';
 import { audience, categories, can, nextStatus, states, workflow, type DocumentRecord, type Version, type WorkflowAction, type WorkspaceData } from '@/lib/model';
 import { Chip, Pagination, Tabs } from './chrome';
 import { dateLabel, Empty, findPerson, Modal, StatusBadge } from './ui';
 import { documentFileTypes, type LibraryFile } from '@/lib/library-model';
 import { LibraryPicker } from './file-library';
+import { ReviewPanel } from './review';
 
 export type Act = <T = Record<string, unknown>>(action: string, data?: Record<string, unknown>) => Promise<T>;
 
@@ -123,7 +124,7 @@ export function DocumentDetail({ data, doc, initialVersionId, close, revision, a
   const first = versions[0];
   const [chosen, setChosen] = useState(initialVersionId || first?._id || '');
   const version = versions.find((v) => v._id === chosen) || first;
-  const [tab, setTab] = useState<'overview' | 'versions' | 'comments' | 'activity'>('overview');
+  const [tab, setTab] = useState<'overview' | 'versions' | 'review' | 'comments' | 'activity'>('overview');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [action, setAction] = useState<WorkflowAction | ''>('');
@@ -161,12 +162,11 @@ export function DocumentDetail({ data, doc, initialVersionId, close, revision, a
   const acknowledged = version && data.acknowledgements.some((ack) => ack.versionId === version._id && ack.userId === mine._id);
   const mayAcknowledge = version && !doc.archived && doc.acknowledge && version.status === 'PUBLISHED' && doc.publishedId === version._id && audience(mine, doc);
   const canPreview = version && (/^(application\/pdf$|video\/|text\/)/.test(version.mime) || wordMime(version));
-  const ownVersions = versions.filter((item) => version && item.sequence < version.sequence);
 
-  return <Modal title={doc.title} subtitle={`${doc.code} · ${doc.category}${doc.archived ? ' · Archived' : ''}`} close={() => { if (!busy) close(); }}>
+  return <Modal wide={tab === 'review'} title={doc.title} subtitle={`${doc.code} · ${doc.category}${doc.archived ? ' · Archived' : ''}`} close={() => { if (!busy) close(); }}>
     <div className="flow">
       <div className="tabs in-modal" role="tablist">
-        {([['overview', 'Overview'], ['versions', `Versions (${versions.length})`], ...(staff ? [['comments', `Comments${unresolved ? ` (${unresolved})` : ''}`]] : []), ...(activity.length ? [['activity', 'Activity']] : [])] as [typeof tab, string][]).map(([key, label]) =>
+        {([['overview', 'Overview'], ['versions', `Versions (${versions.length})`], ...(staff && version ? [['review', 'Review & compare']] : []), ...(staff ? [['comments', `Comments${unresolved ? ` (${unresolved})` : ''}`]] : []), ...(activity.length ? [['activity', 'Activity']] : [])] as [typeof tab, string][]).map(([key, label]) =>
           <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'on' : ''} onClick={() => setTab(key)}>{label}</button>)}
       </div>
 
@@ -208,17 +208,17 @@ export function DocumentDetail({ data, doc, initialVersionId, close, revision, a
         <ul className="timeline">{versions.map((v) => <li key={v._id}>
           <div className="small-head"><button className="text-button" onClick={() => { select(v._id); setTab('overview'); }}>v{v.number} · {v.fileName}</button><StatusBadge status={v.status}/></div>
           <small>{findPerson(data.people, v.authorId)} · {dateLabel(v.createdAt)}{v.summary ? ` · ${v.summary}` : ''}</small></li>)}</ul>
-        {version && ownVersions.length > 0 && <div className="flow version-box">
-          <label>Compare v{version.number} with an earlier version<select value={compareId} onChange={(e) => { setCompareId(e.target.value); setChanges(null); }}>
-            <option value="">Select earlier version</option>{ownVersions.map((item) => <option key={item._id} value={item._id}>v{item.number}</option>)}</select></label>
-          <button className="button secondary" disabled={!compareId || busy} onClick={() => run(async () => {
-            const result = await act<{ changes: { text: string; kind: string }[] }>('compare', { beforeId: compareId, afterId: version._id });
-            setChanges(result.changes);
-          }, false)}><GitCompareArrows size={16}/> Compare text</button>
-        </div>}
-        {changes && <div className="diff" aria-label="Version differences">{changes.length ? changes.map((part, index) =>
-          <div key={index} className={part.kind}>{part.kind !== 'same' && <strong>{part.kind === 'added' ? 'Added' : 'Removed'}</strong>}<pre>{part.text}</pre></div>) : <p>No text changes.</p>}</div>}
       </>}
+
+      {tab === 'review' && version && <ReviewPanel data={data} doc={doc} version={version} versions={versions} act={act}
+        fullDocument={<div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <div className="mb-2 flex items-center justify-between text-xs"><b className="text-slate-900">{version.fileName}</b>
+            {canPreview && !preview && <button type="button" className="text-button" disabled={busy} onClick={() => run(() => file(true, version), false)}>Open document</button>}
+            {preview && <button type="button" className="text-button" onClick={() => setPreview(null)}>Close document</button>}</div>
+          {preview ? (preview.word ? <WordPreview url={preview.url} onError={() => { setPreview(null); setError('This Word file could not be previewed. Download it instead.'); }}/>
+            : preview.mime.startsWith('video/') ? <video src={preview.url} controls className="file-preview"/> : <iframe src={preview.url} sandbox="" title={preview.name} className="file-preview"/>)
+            : <p className="m-0 text-xs text-slate-500">{canPreview ? 'Open the document to read the full submitted text.' : 'This file type cannot be previewed here. Download it instead.'}</p>}
+        </div>}/>}
 
       {tab === 'comments' && version && <>
         <p style={{ color: 'var(--muted)' }}>Review comments on v{version.number}. Resolve them before approval.</p>

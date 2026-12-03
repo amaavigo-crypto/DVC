@@ -4,11 +4,11 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { states, type Person, type Role, type Status } from '@/lib/model';
 
-export function Modal({ title, subtitle, close, children }: { title: string; subtitle?: string; close: () => void; children: ReactNode }) {
+export function Modal({ title, subtitle, close, children, wide }: { title: string; subtitle?: string; close: () => void; children: ReactNode; wide?: boolean }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   useEffect(() => { dialog.current?.showModal(); }, []);
-  return <dialog ref={dialog} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); close(); }} className="modal">
+  return <dialog ref={dialog} aria-labelledby={titleId} onCancel={(event) => { event.preventDefault(); close(); }} className={`modal${wide ? ' wide' : ''}`}>
     <div className="modal-head"><div><h2 id={titleId}>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
     <button type="button" className="icon-button" aria-label="Close dialog" onClick={close}><X size={20}/></button></div>
     <div className="modal-content">{children}</div>

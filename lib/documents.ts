@@ -1,10 +1,10 @@
 import { Readable } from 'node:stream';
-import { diffLines } from 'diff';
 import type { ClientSession } from 'mongodb';
 import { audience, categories, can, incrementVersion, nextStatus, seesVersion, type Acknowledgement, type Comment, type Company, type Department, type DocumentRecord, type Person, type Suggestion, type Version, type WorkflowAction } from './model';
 import { HttpError, audit, bucket, id, now, text, transaction, type Context } from './server';
 import { tenant } from './workspace';
 import { wordText } from './docx';
+import { compareTexts } from './compare';
 import { fileNameOf, uploadStream, writeFile } from './files';
 import { stampPdf } from './stamp';
 import { libraryFile } from './file-library';
@@ -262,9 +262,9 @@ export async function compare(ctx: Context, data: Record<string, unknown>) {
   const after = await visibleVersion(ctx, text(data.afterId, 100, 'Later version'));
   if (before.doc._id !== after.doc._id || before.version.sequence >= after.version.sequence) throw new HttpError(400, 'Select earlier and later versions of the same document.');
   const [a, b] = await Promise.all([comparableText(ctx, before.version), comparableText(ctx, after.version)]);
-  const changes = diffLines(a, b, { timeout: 1200 });
-  if (!changes) throw new HttpError(400, 'The changes are too extensive to compare.');
-  return { changes: changes.map(({ value, added, removed }) => ({ text: value, kind: added ? 'added' : removed ? 'removed' : 'same' })) };
+  const result = compareTexts(a, b);
+  if (!result) throw new HttpError(400, 'The changes are too extensive to compare.');
+  return result;
 }
 
 export async function addComment(ctx: Context, data: Record<string, unknown>) {
