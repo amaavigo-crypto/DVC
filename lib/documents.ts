@@ -9,6 +9,7 @@ import { anchorable, cleanAnchor } from './anchor';
 import { cleanHtml, docxFromClean, plainText, serialize } from './html';
 import { fileNameOf, uploadStream, writeFile } from './files';
 import { stampPdf } from './stamp';
+import { stampDocx } from './stamp-docx';
 import { libraryFile } from './file-library';
 import { documentMime } from './library-model';
 
@@ -154,21 +155,35 @@ export async function openFile(ctx: Context, versionId: string, original = true)
   return { version, stream: storage.openDownloadStream(fileId), stamped: reference !== pointer?.fileReference, size: found.length };
 }
 
-/** Best-effort: build a controlled PDF copy with company header and footer after a version is published. */
+/** Best-effort: build a controlled copy (PDF or Word) with company header and footer after a version is published. */
 async function stampPublished(ctx: Context, versionId: string) {
   try {
     const versions = ctx.db.collection<Version & { fileReference: string; stampedReference?: string }>('versions');
     const version = await versions.findOne({ _id: versionId, companyId: tenant(ctx) });
-    if (!version || version.mime !== 'application/pdf' || version.stampedReference) return;
+    const word = version?.fileName.toLowerCase().endsWith('.docx');
+    if (!version || (version.mime !== 'application/pdf' && !word) || version.stampedReference) return;
     const doc = await documentAt(ctx, version.documentId);
     const { ObjectId } = await import('mongodb');
     const storage = bucket(ctx.db);
     const parts: Buffer[] = [];
     for await (const chunk of storage.openDownloadStream(new ObjectId(version.fileReference))) parts.push(chunk);
-    const stamped = await stampPdf(Buffer.concat(parts), {
-      company: ctx.company?.name || '', code: doc.code, title: doc.title, version: version.number,
-      effectiveOn: version.effectiveOn, publishedOn: (version.publishedAt || now()).slice(0, 10),
-    });
+    const source = Buffer.concat(parts);
+    const publishedOn = (version.publishedAt || now()).slice(0, 10);
+    const stamped = word
+      ? await (async () => {
+        const people = ctx.db.collection<Person>('people');
+        const [author, reviewer] = await Promise.all([people.findOne({ _id: version.authorId, companyId: version.companyId }), version.reviewerId ? people.findOne({ _id: version.reviewerId, companyId: version.companyId }) : null]);
+        return stampDocx(source, {
+          company: ctx.company?.name || '', code: doc.code, title: doc.title, version: version.number,
+          effectiveOn: version.effectiveOn, reviewDueOn: version.reviewDueOn,
+          createdBy: author?.name || 'Former member', createdOn: version.createdAt,
+          approvedBy: reviewer?.name || 'Not recorded', approvedOn: version.reviewedAt || version.publishedAt || '',
+        });
+      })()
+      : await stampPdf(source, {
+        company: ctx.company?.name || '', code: doc.code, title: doc.title, version: version.number,
+        effectiveOn: version.effectiveOn, publishedOn,
+      });
     const written = await writeFile(storage, () => Readable.from(stamped), version.fileName, { companyId: version.companyId, documentId: doc._id, versionId, stamped: 'true' });
     await versions.updateOne({ _id: versionId, companyId: version.companyId }, { $set: { stampedReference: written.fileId.toHexString(), stamped: true } });
   } catch { console.error('[DVC] Controlled copy was not created for', versionId); }
@@ -196,7 +211,7 @@ export async function transition(ctx: Context, action: WorkflowAction, data: Rec
     }
     const review = action === 'approve' || action === 'reject' || action === 'revise';
     await versions.updateOne({ _id: version._id, companyId: doc.companyId }, { $set: {
-      status, ...(review ? { reviewNote: note, reviewerId: ctx.person._id } : {}),
+      status, ...(review ? { reviewNote: note, reviewerId: ctx.person._id, reviewedAt: now() } : {}),
       ...(action === 'publish' ? { publishedAt: now(), publishedBy: ctx.person._id } : {}),
     } }, { session });
     if (action === 'publish' || action === 'withdraw' || action === 'expire') {
