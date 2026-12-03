@@ -5,7 +5,7 @@ import { Archive, CheckCircle2, Download, FileText, MessageSquare, PenLine, Plus
 import { command, request, upload } from '@/lib/client';
 import { audience, categories, can, nextStatus, states, workflow, type DocumentRecord, type Version, type WorkflowAction, type WorkspaceData } from '@/lib/model';
 import { Chip, Pagination, Tabs } from './chrome';
-import { dateLabel, Empty, findPerson, Modal, StatusBadge } from './ui';
+import { dateLabel, Empty, findPerson, Modal, short, StatusBadge } from './ui';
 import { documentFileTypes, type LibraryFile } from '@/lib/library-model';
 import { LibraryPicker } from './file-library';
 import { ReviewPanel } from './review';
@@ -19,34 +19,96 @@ const actionLabels: Record<WorkflowAction, string> = {
   publish: 'Publish', withdraw: 'Withdraw', expire: 'Mark expired', archiveVersion: 'Archive version',
 };
 
+const tileTone = (name: string) => /\.pdf$/i.test(name) ? 'bg-rose-100 text-rose-800' : /\.docx?$/i.test(name) ? 'bg-sky-100 text-sky-800'
+  : /\.(mp4|mov|webm)$/i.test(name) ? 'bg-brand-100 text-brand-800' : 'bg-slate-100 text-slate-700';
+const tileLabel = (name: string) => (name.split('.').pop() || 'FILE').slice(0, 4).toUpperCase();
+const kebab = <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="5" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="12" cy="19" r="1.8"/></svg>;
+const pillSelect = 'h-10 rounded-full border border-brand-200 bg-white px-4 text-sm text-slate-700 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100';
+
 export function Library({ data, open }: { data: WorkspaceData; open: (id: string) => void }) {
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('');
   const [status, setStatus] = useState('');
   const [archived, setArchived] = useState(false);
   const [page, setPage] = useState(1);
+  const [grid, setGrid] = useState(false);
+  const [picked, setPicked] = useState('');
   const lookup = new Map(data.versions.map((version) => [version._id, version]));
   const matching = data.documents.flatMap((doc) => {
-    const version = lookup.get(doc.latestId) || (doc.publishedId && lookup.get(doc.publishedId));
+    const version = lookup.get(doc.latestId) || (doc.publishedId ? lookup.get(doc.publishedId) : undefined);
     if (doc.archived !== archived || !(!category || doc.category === category) ||
         (status && version && version.status !== status) ||
         !`${doc.title} ${doc.code} ${doc.description}`.toLowerCase().includes(query.trim().toLowerCase())) return [];
     return [{ doc, version }];
   });
   const reset = <T,>(set: (value: T) => void) => (value: T) => { set(value); setPage(1); };
+  const size = grid ? 12 : 10;
+  const visible = matching.slice((page - 1) * size, page * size);
+  const current = matching.find(({ doc }) => doc._id === picked);
+  useEffect(() => {
+    if (!picked) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setPicked(''); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [picked]);
+  const owner = (id: string) => findPerson(data.people, id);
+  const initials = (id: string) => short(owner(id)) || '?';
+  const mark = (view: 'list' | 'grid') => `px-4 py-2 text-sm font-semibold transition ${(view === 'grid') === grid ? 'bg-brand-100 text-brand-800' : 'text-slate-600 hover:bg-brand-50'}`;
 
-  return <section className="panel">
-    <div className="filters">
-      <label className="search"><Search size={18}/><input aria-label="Search documents" placeholder="Search by title or code" value={query} onChange={(e) => reset(setQuery)(e.target.value)}/></label>
-      <select aria-label="Category" value={category} onChange={(e) => reset(setCategory)(e.target.value)}><option value="">All categories</option>{categories.map((item) => <option key={item}>{item}</option>)}</select>
-      <select aria-label="Status" value={status} onChange={(e) => reset(setStatus)(e.target.value)}><option value="">All statuses</option>{Object.entries(states).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
-      {can(data.person, 'doc.archive') && <label className="check"><input type="checkbox" checked={archived} onChange={(e) => reset(setArchived)(e.target.checked)}/> Archived</label>}
+  return <section className="flex flex-col gap-4">
+    <div className="flex flex-wrap items-center gap-3">
+      <label className="flex h-11 min-w-64 max-w-xl flex-1 items-center gap-3 rounded-full bg-brand-50 px-4 text-slate-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-brand-200"><Search size={18}/>
+        <input className="w-full bg-transparent text-sm text-slate-900 outline-none placeholder:text-slate-500" aria-label="Search documents" placeholder="Search by title or code" value={query} onChange={(e) => reset(setQuery)(e.target.value)}/></label>
+      <select className={pillSelect} aria-label="Category" value={category} onChange={(e) => reset(setCategory)(e.target.value)}><option value="">All categories</option>{categories.map((item) => <option key={item}>{item}</option>)}</select>
+      <select className={pillSelect} aria-label="Status" value={status} onChange={(e) => reset(setStatus)(e.target.value)}><option value="">All statuses</option>{Object.entries(states).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>
+      {can(data.person, 'doc.archive') && <label className="flex items-center gap-2 text-sm text-slate-700"><input type="checkbox" checked={archived} onChange={(e) => reset(setArchived)(e.target.checked)}/> Archived</label>}
+      <span className="flex-1"/>
+      <div className="flex overflow-hidden rounded-full border border-brand-200 bg-white" role="group" aria-label="Layout">
+        <button type="button" aria-pressed={!grid} className={mark('list')} onClick={() => { setGrid(false); setPage(1); }}>List</button>
+        <button type="button" aria-pressed={grid} className={mark('grid')} onClick={() => { setGrid(true); setPage(1); }}>Grid</button>
+      </div>
     </div>
-    {matching.length ? <><div className="table-wrap"><table><thead><tr><th>Document</th><th>Category</th><th>Version</th><th>Status</th><th>Owner</th><th>Updated</th></tr></thead><tbody>
-      {matching.slice((page - 1) * 10, page * 10).map(({ doc, version }) => <tr key={doc._id}><td><button className="document-link" onClick={() => open(doc._id)}><span className="file-icon"><FileText size={19}/></span><span><strong>{doc.title}</strong><small>{doc.code}</small></span></button></td>
-        <td><Chip>{doc.category}</Chip></td><td>{version ? <Chip tone="violet">v{version.number}</Chip> : '—'}</td><td>{version && <StatusBadge status={version.status}/>}</td>
-        <td>{findPerson(data.people, doc.ownerId)}</td><td>{dateLabel(version ? version.createdAt : doc.createdAt)}</td></tr>)}
-    </tbody></table></div><Pagination page={page} pageSize={10} total={matching.length} onPage={setPage} noun="documents"/></> : <Empty title={data.documents.length ? 'No matching documents' : 'No documents yet'}>{data.documents.length ? 'Try a different search or filter.' : 'Documents available to you will appear here.'}</Empty>}
+    {matching.length ? <div className="flex flex-col items-start gap-4 xl:flex-row">
+      <div className="w-full min-w-0 flex-1">
+        {grid ? <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3.5">
+          {visible.map(({ doc, version }) => <div key={doc._id} className={`overflow-hidden rounded-2xl border bg-white transition ${picked === doc._id ? 'border-brand-600 ring-2 ring-brand-200' : 'border-slate-200 hover:border-brand-300'}`}>
+            <button type="button" className="block w-full text-left" onClick={() => setPicked(doc._id)} onDoubleClick={() => open(doc._id)} aria-label={`Select ${doc.title}`}>
+              <span className="flex h-28 items-center justify-center border-b border-slate-100 bg-brand-50"><span className={`rounded-lg px-3 py-2 text-sm font-bold ${tileTone(version?.fileName || '')}`}>{version ? tileLabel(version.fileName) : 'DOC'}</span></span>
+              <span className="block px-3.5 pt-3"><strong className="block truncate text-sm text-slate-900">{doc.title}</strong><small className="text-xs text-slate-500">{doc.code} · {doc.category}</small></span>
+            </button>
+            <div className="flex items-center justify-between px-3.5 pb-3 pt-2">{version ? <StatusBadge status={version.status}/> : <span/>}<span className="text-xs text-slate-500">{version ? `v${version.number}` : ''}</span></div>
+          </div>)}
+        </div> : <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white"><table className="w-full min-w-[760px] border-collapse text-sm">
+          <thead><tr className="border-b border-slate-200 text-left text-xs font-semibold text-slate-500"><th className="px-4 py-3">Document</th><th className="px-3 py-3">Owner</th><th className="px-3 py-3">Status</th><th className="px-3 py-3">Version</th><th className="px-3 py-3">Review due</th><th className="px-3 py-3">Updated</th><th className="w-8"/></tr></thead>
+          <tbody>{visible.map(({ doc, version }) => <tr key={doc._id} className={`border-b border-slate-100 last:border-0 ${picked === doc._id ? 'bg-brand-50' : 'hover:bg-slate-50'}`} onDoubleClick={() => open(doc._id)}>
+            <td className="px-4 py-2.5"><button type="button" className="flex items-center gap-3 text-left" onClick={() => setPicked(doc._id)} aria-pressed={picked === doc._id}>
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold ${tileTone(version?.fileName || '')}`}>{version ? tileLabel(version.fileName) : 'DOC'}</span>
+              <span className="min-w-0"><strong className="block max-w-[320px] truncate text-slate-900">{doc.title}</strong><small className="text-xs text-slate-500">{doc.code} · {doc.category}</small></span></button></td>
+            <td className="px-3 py-2.5"><span className="flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-100 text-[10px] font-bold text-brand-800">{initials(doc.ownerId)}</span>{owner(doc.ownerId)}</span></td>
+            <td className="px-3 py-2.5">{version && <StatusBadge status={version.status}/>}</td>
+            <td className="px-3 py-2.5">{version ? `v${version.number}` : '—'}</td>
+            <td className="px-3 py-2.5 text-slate-600">{version?.reviewDueOn ? dateLabel(version.reviewDueOn) : '—'}</td>
+            <td className="px-3 py-2.5 text-slate-600">{dateLabel(version ? version.createdAt : doc.createdAt)}</td>
+            <td className="pr-3 text-slate-400"><button type="button" aria-label={`Open ${doc.title}`} className="rounded-full p-1 hover:bg-brand-100 hover:text-brand-800" onClick={() => open(doc._id)}>{kebab}</button></td></tr>)}</tbody>
+        </table></div>}
+        <Pagination page={page} pageSize={size} total={matching.length} onPage={setPage} noun="documents"/>
+      </div>
+      {current && <aside aria-label="Document details" className="w-full shrink-0 rounded-2xl border border-slate-200 bg-white p-4 xl:sticky xl:top-4 xl:w-80">
+        <div className="mb-3 flex items-center justify-between"><strong className="text-[15px]">Details</strong><button type="button" className="text-xs text-slate-500 hover:text-brand-800" onClick={() => setPicked('')}>Close (Esc)</button></div>
+        <div className="mb-3 flex h-28 items-center justify-center rounded-xl border border-slate-100 bg-brand-50"><span className={`rounded-lg px-3 py-2 text-sm font-bold ${tileTone(current.version?.fileName || '')}`}>{current.version ? tileLabel(current.version.fileName) : 'DOC'}</span></div>
+        <strong className="block text-[15px] text-slate-900">{current.doc.title}</strong>
+        <small className="text-xs text-slate-500">{current.doc.code} · {current.doc.category}{current.version ? ` · v${current.version.number}` : ''}</small>
+        <div className="my-3 flex flex-wrap gap-1.5">{current.version && <StatusBadge status={current.version.status}/>}
+          {current.version?.stamped && <Chip tone="green"><ShieldCheck size={13}/> Controlled copy</Chip>}{current.doc.acknowledge && <Chip tone="blue">Acknowledgement required</Chip>}</div>
+        <button type="button" className="button primary w-full" onClick={() => open(current.doc._id)}>Open document</button>
+        <dl className="m-0 mt-3 space-y-1 border-t border-slate-100 pt-3 text-xs text-slate-600">
+          <div className="flex justify-between"><dt>Owner</dt><dd className="m-0">{owner(current.doc.ownerId)}</dd></div>
+          {current.version?.effectiveOn && <div className="flex justify-between"><dt>Effective</dt><dd className="m-0">{dateLabel(current.version.effectiveOn)}</dd></div>}
+          {current.version?.reviewDueOn && <div className="flex justify-between"><dt>Review due</dt><dd className="m-0">{dateLabel(current.version.reviewDueOn)}</dd></div>}
+          <div className="flex justify-between"><dt>Updated</dt><dd className="m-0">{dateLabel(current.version ? current.version.createdAt : current.doc.createdAt)}</dd></div>
+        </dl>
+      </aside>}
+    </div> : <Empty title={data.documents.length ? 'No matching documents' : 'No documents yet'}>{data.documents.length ? 'Try a different search or filter.' : 'Documents available to you will appear here.'}</Empty>}
   </section>;
 }
 
