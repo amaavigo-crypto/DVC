@@ -25,7 +25,7 @@ const tabs = [
   { id: 'compliance', label: 'Compliance tracker', Icon: ClipboardCheck, subtitle: '' },
   { id: 'suggestions', label: 'Policy suggestions', Icon: MessageSquarePlus, subtitle: '' },
   { id: 'audit', label: 'Audit trail', Icon: History, subtitle: 'Search the 200 most recent actions in your workspace.' },
-  { id: 'settings', label: 'Company settings', Icon: Users, subtitle: '' },
+  { id: 'settings', label: 'Administration', Icon: Users, subtitle: 'Manage people, departments, roles and company details.' },
 ] as const;
 
 export function Workspace() {

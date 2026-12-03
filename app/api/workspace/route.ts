@@ -3,7 +3,7 @@ import { acknowledge, addComment, archiveDocument, compare, decideSuggestion, re
 import { workflow, type WorkflowAction } from '@/lib/model';
 import { remind } from '@/lib/reminders';
 import { deleteRole, savePersonPermissions, saveRole } from '@/lib/roles';
-import { addDepartment, changePerson, invitePerson, newCompany, resendInvite, setCompany, workspace } from '@/lib/workspace';
+import { addDepartment, changePerson, deleteDepartment, importPeople, invitePerson, newCompany, renameDepartment, resendInvite, saveCompanyProfile, setCompany, workspace } from '@/lib/workspace';
 
 export const runtime = 'nodejs';
 const headers = { 'Cache-Control': 'private, no-store' };
@@ -36,6 +36,10 @@ export async function POST(request: Request) {
       case 'deleteRole': await deleteRole(ctx, data); return respond();
       case 'savePersonPermissions': await savePersonPermissions(ctx, data); return respond();
       case 'addDepartment': await addDepartment(ctx, data); return respond();
+      case 'renameDepartment': await renameDepartment(ctx, data); return respond();
+      case 'deleteDepartment': await deleteDepartment(ctx, data); return respond();
+      case 'saveCompanyProfile': await saveCompanyProfile(ctx, data); return respond();
+      case 'importPeople': return respond(await importPeople(ctx, data));
       case 'archiveDocument': await archiveDocument(ctx, data); return respond();
       case 'acknowledge': await acknowledge(ctx, data); return respond();
       case 'suggest': await suggest(ctx, data); return respond();

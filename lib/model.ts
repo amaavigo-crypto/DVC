@@ -53,8 +53,9 @@ export function withPermissions<T extends Person>(person: T, defs: readonly Role
 }
 export const categories = ['Policy', 'SOP', 'Form', 'Template', 'Manual', 'Notice', 'Checklist', 'Offer Letter', 'Appointment Letter', 'Employee Document', 'Training Material', 'Other'] as const;
 
-export interface Company { _id: string; name: string; active: boolean; createdAt: string }
-export interface Person { _id: string; name: string; email: string; platform: boolean; companyId: string | null; roles: Role[]; departmentId: string | null; active: boolean; /** Permissions granted to this person on top of their roles. */ extraPermissions?: Permission[]; /** Worked out from roles when the record is loaded; never stored. */ permissions?: Permission[] }
+export interface CompanyProfile { legalName?: string; address?: string; city?: string; country?: string; phone?: string; email?: string; website?: string }
+export interface Company { _id: string; name: string; active: boolean; createdAt: string; profile?: CompanyProfile }
+export interface Person { _id: string; name: string; email: string; platform: boolean; companyId: string | null; roles: Role[]; departmentId: string | null; active: boolean; /** Shown in People and used on the org chart. */ employeeCode?: string; /** Id of the person this one reports to. */ reportsTo?: string | null; /** Permissions granted to this person on top of their roles. */ extraPermissions?: Permission[]; /** Worked out from roles when the record is loaded; never stored. */ permissions?: Permission[] }
 export interface Department { _id: string; companyId: string; name: string }
 export interface Identity { _id: string; provider: string; subject: string; userId: string }
 
