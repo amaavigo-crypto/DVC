@@ -128,7 +128,7 @@ export function Workspace() {
           {tab === 'library' && <>
             <Library data={data} open={open}/>
           </>}
-          {tab === 'files' && <FileLibrary key={data.person._id} canAuthor={can(data.person, 'doc.create')} documents={revisable} revision={libraryRefresh}
+          {tab === 'files' && <FileLibrary key={data.person._id} canAuthor={can(data.person, 'doc.create')} documents={revisable} revision={libraryRefresh} people={data.people} departments={data.departments}
             use={(source, documentId) => { setDetail(undefined); setUploading({ source, documentId }); }}/>}
           {tab === 'review' && canReview && <ReviewQueue data={data} open={open}/>}
           {tab === 'compliance' && <Compliance data={data} open={open} act={act}/>}

@@ -15,6 +15,8 @@ const documentTypes: Record<string, string> = {
 export const documentFileTypes = Object.keys(documentTypes).join(',');
 export const documentMime = (name: string) => documentTypes[name.match(/\.[^.]+$/)?.[0].toLowerCase() || ''];
 
+export type LibraryAccess = 'private' | 'company' | 'department';
+
 interface LibraryItem {
   _id: string;
   companyId: string;
@@ -22,8 +24,15 @@ interface LibraryItem {
   parentId: string | null;
   name: string;
   createdAt: string;
+  /** Worked out per person when the list is loaded: true when they may rename, move or delete the item. */
+  canEdit?: boolean;
+  /** Set only on items in the Trash. */
+  deletedAt?: string;
 }
 
-export interface LibraryFolder extends LibraryItem { kind: 'folder' }
-export interface LibraryFile extends LibraryItem { kind: 'file'; size: number; mime: string }
+/** Folders are private to their owner until the owner shares them; files take the access of the folder they sit in. */
+export interface LibraryFolder extends LibraryItem { kind: 'folder'; access?: LibraryAccess; departmentId?: string | null }
+export interface LibraryFile extends LibraryItem { kind: 'file'; size: number; mime: string; /** How many visible files have exactly this content (1 = unique). */ copies?: number }
 export type LibraryEntry = LibraryFolder | LibraryFile;
+
+export interface UploadedFile extends LibraryFile { duplicates?: { _id: string; name: string; folder: string }[] }

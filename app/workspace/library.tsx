@@ -8,6 +8,7 @@ import { Chip, Pagination, Tabs } from './chrome';
 import { dateLabel, Empty, findPerson, Modal, StatusBadge } from './ui';
 import { documentFileTypes, type LibraryFile } from '@/lib/library-model';
 import { LibraryPicker } from './file-library';
+import { WordPreview } from './preview';
 import { ReviewPanel } from './review';
 import { AnnotatedViewer } from './annotated';
 import { anchorable, type Anchor } from '@/lib/anchor';
@@ -140,23 +141,6 @@ export function UploadDialog({ data, document, source, close, saved }: {
   </Modal>
   {picking && <LibraryPicker close={() => setPicking(false)} choose={(file) => { setSelected(file); setPicking(false); setError(''); }}/>}
   </>;
-}
-
-function WordPreview({ url, onError }: { url: string; onError: () => void }) {
-  const host = useRef<HTMLDivElement>(null);
-  const failed = useRef(onError);
-  failed.current = onError; // the parent re-renders often; do not re-render the document each time
-  useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        const [{ renderAsync }, blob] = await Promise.all([import('docx-preview'), fetch(url).then((r) => r.blob())]);
-        if (!cancelled && host.current) await renderAsync(blob, host.current, undefined, { inWrapper: true, ignoreWidth: true, ignoreHeight: true, breakPages: false });
-      } catch { if (!cancelled) failed.current(); }
-    })();
-    return () => { cancelled = true; };
-  }, [url]);
-  return <div ref={host} className="docx-frame" aria-label="Word document preview"/>;
 }
 
 const wordMime = (version: Version) => version.fileName.toLowerCase().endsWith('.docx');
