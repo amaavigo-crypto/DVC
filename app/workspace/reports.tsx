@@ -1,9 +1,9 @@
 'use client';
-import { useState, type FormEvent } from 'react';
-import { BellRing, CheckCircle2, Clock, Download, FileText, Plus, ShieldCheck, Users } from 'lucide-react';
+import { useState } from 'react';
+import { BellRing, Building2, Calendar, CheckCircle2, Clock, Download, FileText, History, Layers, Search, ShieldCheck, Users } from 'lucide-react';
 import { audience, can, type WorkspaceData } from '@/lib/model';
 import type { Act } from './library';
-import { Chip, HeroCard, KpiCard, KpiGrid, Pagination, Progress, Tabs } from './chrome';
+import { bareSelect, Chip, FilterField, filterCard, HeroCard, IdChip, KpiCard, KpiGrid, Pagination, PillTabs, Progress, searchInput, tbl, Tabs } from './chrome';
 import { dateLabel, Empty, exportCsv, findPerson, Modal, StatusBadge } from './ui';
 
 export function ReviewQueue({ data, open }: { data: WorkspaceData; open: (docId: string, versionId?: string) => void }) {
@@ -26,17 +26,17 @@ export function ReviewQueue({ data, open }: { data: WorkspaceData; open: (docId:
       <KpiCard icon={FileText} tone="amber" label="With the author" value={revise.length} hint="Revision required" onClick={() => { setView('revise'); setPage(1); }}/>
       <KpiCard icon={ShieldCheck} tone="violet" label="Decisions made" value={decided.length} onClick={() => { setView('log'); setPage(1); }}/>
     </KpiGrid>
-    <section className="panel">
-      <div style={{ padding: '0 1rem' }}><Tabs value={view} onChange={(next) => { setView(next); setPage(1); }} options={[
+    <section className="space-y-3">
+      <Tabs value={view} onChange={(next) => { setView(next); setPage(1); }} options={[
         { value: 'decide', label: 'Needs a decision', badge: decide.length }, { value: 'publish', label: 'Ready to publish', badge: publish.length },
-        { value: 'revise', label: 'Revision required' }, { value: 'dates', label: 'Review dates' }, { value: 'log', label: 'Decision log' }]}/></div>
-      {rows.length ? <><div className="table-wrap"><table><thead><tr><th>Document</th><th>Version</th><th>{view === 'dates' ? 'Review due' : 'Author'}</th><th>{view === 'log' ? 'Reviewer' : 'Status'}</th><th>{view === 'log' ? 'Comments' : 'Submitted'}</th></tr></thead><tbody>
-        {rows.slice((page - 1) * 10, page * 10).map((version) => <tr key={version._id}>
-          <td><button className="text-button" onClick={() => open(version.documentId, version._id)}>{title(version.documentId)}</button></td>
-          <td><Chip tone="violet">v{version.number}</Chip></td>
-          <td>{view === 'dates' ? <Chip tone={version.reviewDueOn < today ? 'rose' : 'slate'}>{dateLabel(version.reviewDueOn)}</Chip> : findPerson(data.people, version.authorId)}</td>
-          <td>{view === 'log' ? findPerson(data.people, version.reviewerId || '') : <StatusBadge status={version.status}/>}</td>
-          <td>{view === 'log' ? (version.reviewNote || <StatusBadge status={version.status}/>) : dateLabel(version.createdAt)}</td></tr>)}
+        { value: 'revise', label: 'Revision required' }, { value: 'dates', label: 'Review dates' }, { value: 'log', label: 'Decision log' }]}/>
+      {rows.length ? <><div className={`${tbl.wrap} ${tbl.scroll}`}><table className={tbl.table}><thead><tr className={tbl.headRow}><th className={tbl.th}>Document</th><th className={tbl.th}>Version</th><th className={tbl.th}>{view === 'dates' ? 'Review due' : 'Author'}</th><th className={tbl.th}>{view === 'log' ? 'Reviewer' : 'Status'}</th><th className={tbl.th}>{view === 'log' ? 'Comments' : 'Submitted'}</th></tr></thead><tbody className={tbl.body}>
+        {rows.slice((page - 1) * 10, page * 10).map((version) => <tr className={tbl.row} key={version._id}>
+          <td className={tbl.td}><button className="text-button" onClick={() => open(version.documentId, version._id)}>{title(version.documentId)}</button></td>
+          <td className={tbl.td}><Chip tone="violet">v{version.number}</Chip></td>
+          <td className={tbl.td}>{view === 'dates' ? <Chip tone={version.reviewDueOn < today ? 'rose' : 'slate'}>{dateLabel(version.reviewDueOn)}</Chip> : findPerson(data.people, version.authorId)}</td>
+          <td className={tbl.td}>{view === 'log' ? findPerson(data.people, version.reviewerId || '') : <StatusBadge status={version.status}/>}</td>
+          <td className={tbl.td}>{view === 'log' ? (version.reviewNote || <StatusBadge status={version.status}/>) : dateLabel(version.createdAt)}</td></tr>)}
       </tbody></table></div><Pagination page={page} pageSize={10} total={rows.length} onPage={setPage} noun="versions"/></> : <Empty title="Nothing here"/>}
     </section>
   </>;
@@ -91,25 +91,29 @@ export function Compliance({ data, open, act }: { data: WorkspaceData; open: (id
       <KpiCard icon={Clock} tone="amber" label="Pending sign-off" value={all.length - signed} hint="Reminders ready to send"/>
     </KpiGrid>
     {error && <div className="error" role="alert">{error}</div>}{info && <div className="success" role="status">{info}</div>}
-    <section className="panel">
-      <div style={{ padding: '0 1rem' }}><Tabs value={view} onChange={(next) => { setView(next); setPage(1); }} options={[{ value: 'people', label: 'By person' }, { value: 'policies', label: 'By policy' }]}/></div>
-      <div className="filters">
-        <label className="search"><input aria-label="Search" placeholder="Search by person or document" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }}/></label>
-        <select aria-label="Department" value={department} onChange={(e) => { setDepartment(e.target.value); setPage(1); }}><option value="">All departments</option>{data.departments.map((dep) => <option key={dep._id} value={dep._id}>{dep.name}</option>)}</select>
-        <label className="check"><input type="checkbox" checked={onlyPending} onChange={(e) => { setOnlyPending(e.target.checked); setPage(1); }}/> Outstanding only</label>
+    <section className="space-y-4">
+      <div className={filterCard}>
+        <PillTabs label="Compliance view" value={view} onChange={(next) => { setView(next); setPage(1); }} options={[
+          { value: 'people', label: `Employee roster view (${byPerson.length})`, icon: Users }, { value: 'policies', label: `Policy matrix view (${byPolicy.length})`, icon: FileText }]}/>
+        <div className="relative min-w-[220px] flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/>
+          <input aria-label="Search" placeholder="Search person, policy or document ID…" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} className={searchInput}/></div>
+        <FilterField icon={Building2} label="Department:"><select aria-label="Department" value={department} onChange={(e) => { setDepartment(e.target.value); setPage(1); }} className={bareSelect}>
+          <option value="">All departments</option>{data.departments.map((dep) => <option key={dep._id} value={dep._id}>{dep.name}</option>)}</select></FilterField>
+        <FilterField icon={Clock} label="Status:"><select aria-label="Status" value={onlyPending ? 'pending' : 'all'} onChange={(e) => { setOnlyPending(e.target.value === 'pending'); setPage(1); }} className={bareSelect}>
+          <option value="all">All (pending &amp; acked)</option><option value="pending">Pending only</option></select></FilterField>
       </div>
-      {total ? <><div className="table-wrap">{view === 'people' ? <table><thead><tr><th>Person</th><th>Department</th><th>Policies</th><th>Progress</th><th>Outstanding</th>{sender && <th>Action</th>}</tr></thead><tbody>
-        {byPerson.slice((page - 1) * 10, page * 10).map(({ person, list, signed: done }) => <tr key={person._id}><td><strong>{person.name}</strong><small>{person.email}</small></td>
-          <td>{data.departments.find((dep) => dep._id === person.departmentId)?.name || 'Whole company'}</td><td>{done} of {list.length}</td>
-          <td><Progress value={(done / list.length) * 100} tone={tone(done / list.length)}/></td>
-          <td>{list.filter((row) => !row.ack).map((row) => <button key={row.version._id} className="text-button" style={{ display: 'block' }} onClick={() => open(row.doc._id)}>{row.doc.title}</button>)}{done === list.length && <Chip tone="green">All signed</Chip>}</td>
-          {sender && <td>{done < list.length && <button className="text-button" disabled={!!busy} onClick={() => nudge(person._id, { userId: person._id })}>{busy === person._id ? 'Sending…' : 'Send reminder'}</button>}</td>}</tr>)}
-      </tbody></table> : <table><thead><tr><th>Document</th><th>Version</th><th>Signed</th><th>Progress</th><th>Outstanding people</th>{sender && <th>Action</th>}</tr></thead><tbody>
-        {byPolicy.slice((page - 1) * 10, page * 10).map(({ doc, version, list, signed: done }) => <tr key={version._id}>
-          <td><button className="text-button" onClick={() => open(doc._id)}>{doc.title}</button><small>{doc.code}</small></td><td><Chip tone="violet">v{version.number}</Chip></td><td>{done} of {list.length}</td>
-          <td><Progress value={(done / list.length) * 100} tone={tone(done / list.length)}/></td>
-          <td>{list.filter((row) => !row.ack).map((row) => <span key={row.person._id} style={{ display: 'block' }}>{row.person.name}{admin && <> · <button className="text-button" onClick={() => setSelected({ versionId: version._id, userId: row.person._id, title: doc.title, name: row.person.name })}>Record offline</button></>}</span>)}{done === list.length && <Chip tone="green">Everyone signed</Chip>}</td>
-          {sender && <td>{done < list.length && <button className="text-button" disabled={!!busy} onClick={() => nudge(version._id, { versionId: version._id })}>{busy === version._id ? 'Sending…' : 'Remind outstanding'}</button>}</td>}</tr>)}
+      {total ? <><div className={`${tbl.wrap} ${tbl.scroll}`}>{view === 'people' ? <table className={tbl.table}><thead><tr className={tbl.headRow}><th className={tbl.th}>Person</th><th className={tbl.th}>Department</th><th className={tbl.th}>Policies</th><th className={tbl.th}>Progress</th><th className={tbl.th}>Outstanding</th>{sender && <th className={tbl.th}>Action</th>}</tr></thead><tbody className={tbl.body}>
+        {byPerson.slice((page - 1) * 10, page * 10).map(({ person, list, signed: done }) => <tr className={tbl.row} key={person._id}><td className={tbl.td}><strong>{person.name}</strong><small>{person.email}</small></td>
+          <td className={tbl.td}>{data.departments.find((dep) => dep._id === person.departmentId)?.name || 'Whole company'}</td><td className={tbl.td}>{done} of {list.length}</td>
+          <td className={tbl.td}><Progress value={(done / list.length) * 100} tone={tone(done / list.length)}/></td>
+          <td className={tbl.td}>{list.filter((row) => !row.ack).map((row) => <button key={row.version._id} className="text-button" style={{ display: 'block' }} onClick={() => open(row.doc._id)}>{row.doc.title}</button>)}{done === list.length && <Chip tone="green">All signed</Chip>}</td>
+          {sender && <td className={tbl.td}>{done < list.length && <button className="text-button" disabled={!!busy} onClick={() => nudge(person._id, { userId: person._id })}>{busy === person._id ? 'Sending…' : 'Send reminder'}</button>}</td>}</tr>)}
+      </tbody></table> : <table className={tbl.table}><thead><tr className={tbl.headRow}><th className={tbl.th}>Document</th><th className={tbl.th}>Version</th><th className={tbl.th}>Signed</th><th className={tbl.th}>Progress</th><th className={tbl.th}>Outstanding people</th>{sender && <th className={tbl.th}>Action</th>}</tr></thead><tbody className={tbl.body}>
+        {byPolicy.slice((page - 1) * 10, page * 10).map(({ doc, version, list, signed: done }) => <tr className={tbl.row} key={version._id}>
+          <td className={tbl.td}><button className="text-button" onClick={() => open(doc._id)}>{doc.title}</button><small>{doc.code}</small></td><td className={tbl.td}><Chip tone="violet">v{version.number}</Chip></td><td className={tbl.td}>{done} of {list.length}</td>
+          <td className={tbl.td}><Progress value={(done / list.length) * 100} tone={tone(done / list.length)}/></td>
+          <td className={tbl.td}>{list.filter((row) => !row.ack).map((row) => <span key={row.person._id} style={{ display: 'block' }}>{row.person.name}{admin && <> · <button className="text-button" onClick={() => setSelected({ versionId: version._id, userId: row.person._id, title: doc.title, name: row.person.name })}>Record offline</button></>}</span>)}{done === list.length && <Chip tone="green">Everyone signed</Chip>}</td>
+          {sender && <td className={tbl.td}>{done < list.length && <button className="text-button" disabled={!!busy} onClick={() => nudge(version._id, { versionId: version._id })}>{busy === version._id ? 'Sending…' : 'Remind outstanding'}</button>}</td>}</tr>)}
       </tbody></table>}</div><Pagination page={page} pageSize={10} total={total} onPage={setPage} noun={view === 'people' ? 'people' : 'policies'}/></> : <Empty title="No acknowledgements to display"/>}
     </section>
     {selected && <Modal title="Record acknowledgement" close={() => { if (!busy) { setSelected(undefined); setError(''); } }}>
@@ -125,55 +129,37 @@ export function Compliance({ data, open, act }: { data: WorkspaceData; open: (id
   </>;
 }
 
-export function Suggestions({ data, act }: { data: WorkspaceData; act: Act }) {
-  const [form, setForm] = useState<'new' | { id: string; title: string } | null>(null);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const close = () => { if (!busy) { setForm(null); setError(''); } };
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget));
-    setBusy(true); setError('');
-    try {
-      if (form === 'new') await act('suggest', values);
-      else if (form) await act('decideSuggestion', { ...values, suggestionId: form.id });
-      setForm(null);
-    } catch (error) { setError(error instanceof Error ? error.message : 'Could not save suggestion.'); }
-    finally { setBusy(false); }
-  }
-  return <>
-    <div className="section-top"><div><h2>Policy suggestions</h2><p>Propose an improvement or review suggestions from your team.</p></div>
-      <button className="button primary" onClick={() => setForm('new')}><Plus size={17}/> New suggestion</button></div>
-    <section className="panel">
-      {data.suggestions.length ? <ul className="simple-list">{data.suggestions.map((item) => <li key={item._id}><div><strong>{item.title}</strong><p>{item.body}</p>
-        <small>{item.authorName} · {dateLabel(item.at)}{item.note && ` · ${item.note}`}</small></div><div className="inline-actions"><span className="badge">{item.status}</span>
-        {item.status === 'OPEN' && can(data.person, 'suggestion.review') && <button className="text-button" onClick={() => setForm({ id: item._id, title: item.title })}>Review</button>}</div></li>)}</ul> :
-      <Empty title="No suggestions yet"/>}
-    </section>
-    {form && <Modal title={form === 'new' ? 'New suggestion' : `Review ${form.title}`} close={close}>
-      <form className="flow" onSubmit={submit}>
-        {form === 'new' ? <>
-          <label>Title<input required name="title" maxLength={160}/></label>
-          <label>Published document<select name="documentId"><option value="">General suggestion</option>
-            {data.documents.filter((d) => !d.archived && d.publishedId).map((d) => <option key={d._id} value={d._id}>{d.title}</option>)}</select></label>
-          <label>Suggestion<textarea required name="body" maxLength={5000} rows={4}/></label>
-        </> : <><label>Decision<select name="status"><option value="ACCEPTED">Accept</option><option value="DECLINED">Decline</option></select></label>
-          <label>Response<textarea name="note" rows={3} maxLength={2000}/></label></>}
-        {error && <div className="error" role="alert">{error}</div>}
-        <div className="form-actions"><button className="button primary" disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></div>
-      </form></Modal>}
-  </>;
-}
-
 export function Audit({ data }: { data: WorkspaceData }) {
   const [query, setQuery] = useState('');
+  const [action, setAction] = useState('');
+  const [day, setDay] = useState('');
   const [page, setPage] = useState(1);
-  const events = data.audit.filter((event) => `${event.actor} ${event.action} ${event.target} ${event.detail}`.toLowerCase().includes(query.trim().toLowerCase()));
-  return <section className="panel"><div className="filters spread"><input aria-label="Filter audit history" placeholder="Filter by actor or action" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }}/>
-    <button className="button secondary" disabled={!events.length} onClick={() => exportCsv('dvc-audit.csv', [['Time (UTC)', 'Actor', 'Action', 'Target', 'Detail'],
-      ...events.map((event) => [event.at,event.actor,event.action,event.target,event.detail])])}><Download size={17}/> Export</button></div>
-    {events.length ? <><div className="table-wrap"><table><thead><tr><th>When</th><th>Actor</th><th>Action</th><th>Record</th><th>Detail</th></tr></thead><tbody>
-      {events.slice((page - 1) * 15, page * 15).map((event) => <tr key={event._id}><td>{dateLabel(event.at)}</td><td>{event.actor}</td><td><Chip tone="violet">{event.action.replaceAll('_', ' ').toLowerCase()}</Chip></td><td>{event.target}</td><td>{event.detail}</td></tr>)}
-    </tbody></table></div><Pagination page={page} pageSize={15} total={events.length} onPage={setPage} noun="events"/></> : <Empty title="No audit events match"/>}
-  </section>;
+  const actions = [...new Set(data.audit.map((event) => event.action))].sort();
+  const text = query.trim().toLowerCase();
+  const events = data.audit.filter((event) => (!action || event.action === action) && (!day || event.at.slice(0, 10) === day)
+    && `${event.actor} ${event.action} ${event.target} ${event.detail}`.toLowerCase().includes(text));
+  const reset = () => setPage(1);
+  return <>
+    <HeroCard icon={History} title="Audit Trail" badge="Immutable ledger" subtitle="Permanent log of document lifecycle actions, reviewer approvals, acknowledgements and administration changes. The 200 most recent actions are shown."
+      actions={<button type="button" disabled={!events.length} onClick={() => exportCsv('dvc-audit.csv', [['Time (UTC)', 'Actor', 'Action', 'Target', 'Detail'], ...events.map((event) => [event.at, event.actor, event.action, event.target, event.detail])])}
+        className="inline-flex items-center gap-2 rounded-xl bg-[#6d4cf0] px-5 py-3 text-sm font-bold text-white shadow-md shadow-violet-500/30 hover:bg-[#5b3be0] disabled:opacity-50"><Download className="h-4 w-4"/>Export audit log (CSV)</button>}/>
+    <div className={filterCard}>
+      <div className="relative min-w-[220px] flex-1"><Search className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"/>
+        <input aria-label="Filter audit history" placeholder="Search by document, person or reason…" value={query} onChange={(e) => { setQuery(e.target.value); reset(); }} className={searchInput}/></div>
+      <FilterField icon={Layers} label="Event action:"><select aria-label="Event action" value={action} onChange={(e) => { setAction(e.target.value); reset(); }} className={`${bareSelect} max-w-[12rem]`}>
+        <option value="">All actions ({data.audit.length})</option>{actions.map((item) => <option key={item} value={item}>{item.replaceAll('_', ' ').toLowerCase()}</option>)}</select></FilterField>
+      <FilterField icon={Calendar} label="Event date:"><input type="date" aria-label="Event date" value={day} onChange={(e) => { setDay(e.target.value); reset(); }} className="!h-auto !w-auto !rounded-none !border-0 !bg-transparent !p-0 text-sm font-bold text-slate-900"/></FilterField>
+    </div>
+    <div className={tbl.wrap}>
+      <div className="flex items-center gap-2 border-b border-slate-100 px-5 py-4"><h2 className="!text-base font-extrabold text-slate-900">Logged security &amp; governance events</h2><Chip tone="violet">{events.length} events</Chip></div>
+      {events.length ? <><div className={tbl.scroll}><table className={tbl.table}><thead><tr className={tbl.headRow}><th className={tbl.th}>Action</th><th className={tbl.th}>Record</th><th className={tbl.th}>Performed by</th><th className={tbl.th}>Event details</th><th className={tbl.th}>Timestamp</th></tr></thead><tbody className={tbl.body}>
+        {events.slice((page - 1) * 15, page * 15).map((event) => <tr className={tbl.row} key={event._id}>
+          <td className={tbl.td}><Chip tone="violet">{event.action.replaceAll('_', ' ').toLowerCase()}</Chip></td>
+          <td className={tbl.td}>{event.target ? <IdChip>{event.target.length > 24 ? `${event.target.slice(0, 22)}…` : event.target}</IdChip> : '—'}</td>
+          <td className={`${tbl.td} font-bold text-slate-800`}>{event.actor}</td>
+          <td className={`${tbl.td} max-w-md text-slate-600`}>{event.detail || '—'}</td>
+          <td className={`${tbl.td} whitespace-nowrap font-mono text-xs text-slate-500`}>{dateLabel(event.at)}</td></tr>)}
+      </tbody></table></div><Pagination page={page} pageSize={15} total={events.length} onPage={setPage} noun="events"/></> : <div className="p-6"><Empty title="No audit events match"/></div>}
+    </div>
+  </>;
 }

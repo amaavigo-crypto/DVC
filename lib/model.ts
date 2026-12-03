@@ -79,7 +79,12 @@ export interface Version {
 export interface Acknowledgement { _id: string; companyId: string; documentId: string; versionId: string; userId: string; at: string; recordedBy?: string }
 export interface Comment { anchor?: { quote: string; prefix: string; suffix: string }; _id: string; companyId: string; documentId: string; versionId: string; authorId: string; authorName: string; body: string; at: string; resolved: boolean; resolvedBy?: string }
 export interface AuditEvent { _id: string; companyId: string | null; actor: string; action: string; target: string; detail: string; at: string }
-export interface Suggestion { _id: string; companyId: string; documentId: string | null; title: string; body: string; authorId: string; authorName: string; at: string; status: 'OPEN' | 'ACCEPTED' | 'DECLINED'; note?: string }
+export const suggestionCategories = {
+  IMPROVEMENT: 'Process improvement', CLARITY: 'Clarity & terms', OPERATIONAL: 'Operational',
+  TYPO_CORRECTION: 'Correction / outdated', POLICY_CHANGE: 'Policy change', GENERAL: 'General',
+} as const;
+export type SuggestionCategory = keyof typeof suggestionCategories;
+export interface Suggestion { _id: string; category?: SuggestionCategory; companyId: string; documentId: string | null; title: string; body: string; authorId: string; authorName: string; at: string; status: 'OPEN' | 'ACCEPTED' | 'DECLINED'; note?: string }
 
 export const states: Record<Status, string> = {
   DRAFT: 'Draft', IN_REVIEW: 'In review', REVISION_REQUIRED: 'Revision required', REJECTED: 'Rejected',

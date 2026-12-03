@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Check, FileText, Loader2, MessageCircle, RotateCcw, Send, ThumbsDown, ThumbsUp, X } from 'lucide-react';
+import { Check, FileText, Loader2, RotateCcw, Send, Sparkles, ThumbsDown, ThumbsUp, X } from 'lucide-react';
 import { request } from '@/lib/client';
 import { can, type Person } from '@/lib/model';
 
@@ -22,7 +22,7 @@ function starters(person: Person) {
 
 const post = async <T,>(body: Record<string, unknown>) => (await request('/api/assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })).json() as Promise<T>;
 
-export function AskDvc({ person, open, changed }: { person: Person; open: (documentId: string) => void; changed: () => void }) {
+export function AskDvc({ person, open, changed, preset }: { person: Person; open: (documentId: string) => void; changed: () => void; preset?: { n: number; text: string } }) {
   const [shown, setShown] = useState(false);
   const [msgs, setMsgs] = useState<Msg[]>(() => {
     try {
@@ -35,6 +35,7 @@ export function AskDvc({ person, open, changed }: { person: Person; open: (docum
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState<Status>();
   const end = useRef<HTMLDivElement>(null);
+  const sent = useRef(0);
   useEffect(() => { try { localStorage.setItem(storeKey(person._id), JSON.stringify(msgs.slice(-20))); } catch { /* storage unavailable */ } }, [msgs, person._id]);
   useEffect(() => { end.current?.scrollIntoView({ block: 'end' }); }, [msgs, busy, shown]);
   useEffect(() => {
@@ -56,6 +57,13 @@ export function AskDvc({ person, open, changed }: { person: Person; open: (docum
     } finally { setBusy(false); }
   }
 
+  // A question typed into the top bar opens the panel and asks it.
+  useEffect(() => {
+    if (!preset || preset.n === sent.current) return;
+    sent.current = preset.n; setShown(true); void send(preset.text);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preset]);
+
   const patchCard = (cardId: string, changes: Partial<Card>) => setMsgs((previous) => previous.map((item) => ({ ...item, cards: item.cards?.map((card) => card.id === cardId ? { ...card, ...changes } : card) })));
   async function decide(card: Card, confirm: boolean) {
     patchCard(card.id, { state: 'working' });
@@ -71,15 +79,15 @@ export function AskDvc({ person, open, changed }: { person: Person; open: (docum
     await post({ action: 'feedback', helpful, question, answer: item.content }).catch(() => undefined);
   }
 
-  if (!shown) return <button type="button" className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-lg hover:bg-brand-700" onClick={() => setShown(true)}>
-    <MessageCircle size={18}/> Ask DVC</button>;
+  if (!shown) return <button type="button" className="fixed bottom-5 right-5 z-40 flex items-center gap-2 rounded-full bg-[#6d4cf0] px-5 py-3 text-sm font-bold text-white shadow-[0_8px_24px_rgba(109,76,240,0.4)] hover:bg-[#5b3fd6]" onClick={() => setShown(true)}>
+    <Sparkles size={18}/> Ask DVC</button>;
 
-  return <section aria-label="Ask DVC" className="fixed bottom-5 right-5 z-40 flex h-[min(620px,calc(100vh-2.5rem))] w-[400px] max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-gray-200 bg-white shadow-2xl">
-    <header className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-      <div><strong className="block text-sm text-gray-900">Ask DVC</strong><small className="text-xs text-gray-500">Documents, versions, reviews and acknowledgements</small></div>
+  return <section aria-label="Ask DVC" className="fixed bottom-5 right-5 z-40 flex h-[min(620px,calc(100vh-2.5rem))] w-[400px] max-w-[calc(100vw-2rem)] flex-col rounded-2xl border border-slate-200 bg-white shadow-2xl">
+    <header className="flex items-center justify-between rounded-t-2xl bg-gradient-to-r from-[#1a1b36] to-[#2a2560] px-4 py-3">
+      <div><strong className="block text-sm text-white">Ask DVC</strong><small className="text-xs text-slate-300">Documents, versions, reviews and acknowledgements</small></div>
       <div className="flex items-center gap-1">
-        {msgs.length > 0 && <button type="button" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100" aria-label="Clear chat" title="Clear chat" onClick={() => setMsgs([])}><RotateCcw size={16}/></button>}
-        <button type="button" className="rounded-full p-1.5 text-gray-500 hover:bg-gray-100" aria-label="Close" onClick={() => setShown(false)}><X size={18}/></button>
+        {msgs.length > 0 && <button type="button" className="rounded-full p-1.5 text-slate-300 hover:bg-white/10" aria-label="Clear chat" title="Clear chat" onClick={() => setMsgs([])}><RotateCcw size={16}/></button>}
+        <button type="button" className="rounded-full p-1.5 text-slate-300 hover:bg-white/10" aria-label="Close" onClick={() => setShown(false)}><X size={18}/></button>
       </div>
     </header>
     <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">
@@ -89,7 +97,7 @@ export function AskDvc({ person, open, changed }: { person: Person; open: (docum
         <div className="flex flex-col gap-2">{starters(person).map((question) => <button key={question} type="button" disabled={status?.enabled === false} className="rounded-xl border border-gray-200 px-3.5 py-2 text-left text-sm text-gray-700 hover:border-brand-300 hover:bg-brand-tint disabled:opacity-50" onClick={() => void send(question)}>{question}</button>)}</div>
       </div>}
       {msgs.map((item, index) => <div key={index} className={item.role === 'user' ? 'flex justify-end' : 'flex'}>
-        <div className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm ${item.role === 'user' ? 'bg-brand-600 text-white' : item.error ? 'bg-red-50 text-red-800' : 'bg-gray-100 text-gray-900'}`}>
+        <div className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm ${item.role === 'user' ? 'bg-[#6d4cf0] text-white' : item.error ? 'bg-red-50 text-red-800' : 'bg-gray-100 text-gray-900'}`}>
           <p className="m-0 whitespace-pre-wrap break-words">{item.content}</p>
           {item.sources && item.sources.length > 0 && <div className="mt-2 flex flex-wrap gap-1.5">{item.sources.map((source) => <button key={source.documentId} type="button" onClick={() => open(source.documentId)}
             className="flex items-center gap-1 rounded-full border border-gray-300 bg-white px-2 py-0.5 text-[11px] font-medium text-gray-700 hover:border-brand-400"><FileText size={11}/>{source.code}{source.version ? ` v${source.version}` : ''}</button>)}</div>}

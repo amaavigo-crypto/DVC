@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream';
 import type { ClientSession } from 'mongodb';
-import { audience, categories, can, incrementVersion, nextStatus, seesVersion, type Acknowledgement, type Comment, type Company, type Department, type DocumentRecord, type Person, type Suggestion, type Version, type WorkflowAction } from './model';
+import { audience, categories, can, suggestionCategories, type SuggestionCategory, incrementVersion, nextStatus, seesVersion, type Acknowledgement, type Comment, type Company, type Department, type DocumentRecord, type Person, type Suggestion, type Version, type WorkflowAction } from './model';
 import { HttpError, audit, bucket, id, now, text, transaction, type Context } from './server';
 import { tenant } from './workspace';
 import { wordText } from './docx';
@@ -265,9 +265,10 @@ export async function suggest(ctx: Context, data: Record<string, unknown>) {
   }
   const title = text(data.title, 160, 'Title');
   const body = text(data.body, 5000, 'Suggestion');
+  const category = typeof data.category === 'string' && data.category in suggestionCategories ? data.category as SuggestionCategory : 'GENERAL';
   await transaction(ctx, async (session) => {
     await ctx.db.collection<Suggestion>('suggestions').insertOne({
-      _id: id(), companyId, documentId: documentId || null, title, body,
+      _id: id(), companyId, documentId: documentId || null, title, body, category,
       authorId: ctx.person._id, authorName: ctx.person.name, at: now(), status: 'OPEN',
     }, { session });
     await audit(ctx, 'SUGGESTION_SUBMITTED', title, '', session);
