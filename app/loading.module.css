@@ -42,3 +42,14 @@
 @media (prefers-reduced-motion: reduce) {
   .track span { animation: none; transform: translateX(61%); }
 }
+
+/* Fail open if hydration never completes; the marketing page remains usable. */
+.entrance {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  pointer-events: none;
+  animation: entranceFallback 1ms 6s forwards;
+}
+.entrance:focus-within { visibility: hidden; }
+@keyframes entranceFallback { to { visibility: hidden; opacity: 0; } }

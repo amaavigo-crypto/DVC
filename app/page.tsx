@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { ArrowRight, ArrowUpRight, Check, CheckCircle2, ClipboardCheck, FileText, Files, History, ShieldCheck, GitCompare, FolderOpen, Bell, Clock, Lock, Search, ChevronDown, LayoutDashboard, Users, Activity } from 'lucide-react';
 import styles from './landing.module.css';
+import { LandingLoader } from './landing-loader';
 
 const features = [
   { Icon: History, title: 'Every version, accounted for.', body: 'Retain original files, trace the history of revisions and know exactly which version is current.', tag: 'Version control', theme: 'purple' },
@@ -61,6 +62,7 @@ function Preview() {
 
 export default function Home() {
   return <div className={styles.site}>
+    <LandingLoader/>
     <a href="#main" className={styles.skip}>Skip to content</a>
     <div className={styles.announcement}><ShieldCheck size={15}/> One controlled workspace for your company documents <a href="#workflow">See how it works <ArrowRight size={13}/></a></div>
     <header className={styles.header}>

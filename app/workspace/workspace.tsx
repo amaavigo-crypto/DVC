@@ -17,6 +17,7 @@ import { Audit, Compliance, ReviewQueue, Suggestions } from './reports';
 import { MyPolicies, StaffHome } from './dashboard';
 import { NotificationDrawer, notices } from './notifications';
 import { short } from './ui';
+import { DvcLoader } from '../dvc-loader';
 
 const tabs = [
   { id: 'home', label: 'Overview', Icon: LayoutDashboard, subtitle: '' },
@@ -79,6 +80,7 @@ export function Workspace() {
   const leave = async () => { try { await signOut(await authClient()); } finally { router.replace('/login'); } };
   const open = (id: string, versionId?: string) => setDetail({ id, versionId });
 
+  if (!data && loading && !error) return <DvcLoader label="Opening workspace…"/>;
   if (!data || error) return <main className="auth-page"><Link className="brand auth-brand" href="/"><span><Files size={15}/></span>DVC</Link>
     <div className="auth-card"><h1>{loading ? 'Opening workspace' : 'Workspace unavailable'}</h1>
     {error && <div className="error" role="alert">{error}</div>}{!loading && <button className="button secondary" onClick={leave}>Return to sign in</button>}</div></main>;
