@@ -1,3 +1,24 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* App brand purple (the landing site keeps its own orange/purple themes). 600 is the main brand colour. */
+  --color-brand-50: #F4F2FD;
+  --color-brand-100: #EAE7FB;
+  --color-brand-200: #D7D2F7;
+  --color-brand-300: #BDB5F0;
+  --color-brand-400: #9B8FE6;
+  --color-brand-500: #7B6DDD;
+  --color-brand-600: #6050D0;
+  --color-brand-700: #5142B5;
+  --color-brand-800: #433793;
+  --color-brand-900: #382F75;
+  --color-brand-950: #221C47;
+}
+
+/* Staging's own styles sit in the base layer so Tailwind utility classes (used by ported HR components) always win. */
+@layer base {
 :root {
   --ink:#211e34; --muted:#625f73; --border:#e7e4ef; --bg:#f7f7fb; --white:#fff;
   --purple:#5a43bd; --purple-dark:#46339d; --purple-pale:#efebff; --sidebar:#242039;
@@ -293,3 +314,5 @@ td small { display:block; color:var(--muted); margin-top:.22rem }
 .home-columns { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.2rem; align-items:start }
 .home-columns .kpi-grid { padding:1rem }
 @media(max-width:1000px) { .home-columns { grid-template-columns:1fr } }
+
+}
