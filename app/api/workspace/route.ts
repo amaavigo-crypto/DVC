@@ -2,6 +2,7 @@ import { actor, apiError, HttpError } from '@/lib/server';
 import { acknowledge, addComment, archiveDocument, compare, decideSuggestion, resolveComment, suggest, transition, useLibraryFile } from '@/lib/documents';
 import { workflow, type WorkflowAction } from '@/lib/model';
 import { remind } from '@/lib/reminders';
+import { deleteRole, savePersonPermissions, saveRole } from '@/lib/roles';
 import { addDepartment, changePerson, invitePerson, newCompany, resendInvite, setCompany, workspace } from '@/lib/workspace';
 
 export const runtime = 'nodejs';
@@ -31,6 +32,9 @@ export async function POST(request: Request) {
       case 'invitePerson': return respond(await invitePerson(ctx, data));
       case 'resendInvite': return respond(await resendInvite(ctx, data));
       case 'changePerson': await changePerson(ctx, data); return respond();
+      case 'saveRole': await saveRole(ctx, data); return respond();
+      case 'deleteRole': await deleteRole(ctx, data); return respond();
+      case 'savePersonPermissions': await savePersonPermissions(ctx, data); return respond();
       case 'addDepartment': await addDepartment(ctx, data); return respond();
       case 'archiveDocument': await archiveDocument(ctx, data); return respond();
       case 'acknowledge': await acknowledge(ctx, data); return respond();

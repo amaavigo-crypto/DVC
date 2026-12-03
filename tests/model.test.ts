@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { audience, has, incrementVersion, nextStatus, seesVersion, type DocumentRecord, type Person, type Role, type Version } from '../lib/model';
+import { audience, can, defaultRoles, incrementVersion, nextStatus, permissions, permissionsFor, seesVersion, withPermissions, type DocumentRecord, type Person, type Role, type RoleDef, type Version } from '../lib/model';
+import { chosenPermissions, chosenRoles, missingFrom } from '../lib/roles';
+import type { Context } from '../lib/server';
 import { wordText } from '../lib/docx';
 
-const person = (role: Role, fields?: Partial<Person>): Person => ({
+const person = (role: Role, fields?: Partial<Person>, defs: RoleDef[] = defaultRoles): Person => withPermissions({
   _id: 'author', name: 'Test member', email: 'test@example.test', platform: false, companyId: 'one',
   departmentId: 'operations', roles: [role], active: true, ...fields,
-});
+}, defs);
 const doc: DocumentRecord = {
   _id: 'doc', companyId: 'one', code: 'POL-001', title: 'Travel policy', category: 'Policy', description: '',
   departmentId: 'operations', ownerId: 'author', acknowledge: true, createdAt: '', publishedId: 'published', latestId: 'draft',
@@ -38,7 +40,7 @@ test('versions follow the permitted review and publication transitions', () => {
   assert.equal(nextStatus(person('publisher'), doc, version({ status: 'IN_REVIEW' }), 'publish'), null);
   assert.equal(nextStatus(person('publisher'), doc, version({ status: 'APPROVED' }), 'publish'), 'PUBLISHED');
   assert.equal(nextStatus(person('admin'), { ...doc, archived: true }, version({ status: 'APPROVED' }), 'publish'), null);
-  assert.equal(has(person('reader'), 'author'), false);
+  assert.equal(can(person('reader'), 'doc.create'), false);
 });
 
 test('new documents begin at 1.0 and keep monotonic revision numbering', () => {
@@ -50,4 +52,41 @@ test('new documents begin at 1.0 and keep monotonic revision numbering', () => {
 
 test('invalid DOCX files do not produce comparable text', () => {
   assert.throws(() => wordText(Buffer.from('not a DOCX')), /Invalid Word archive/);
+});
+
+test('built-in roles carry the permissions their names promise', () => {
+  assert.deepEqual(permissionsFor(['admin']), [...permissions]);
+  assert.equal(can(person('author'), 'doc.create'), true);
+  assert.equal(can(person('author'), 'doc.review', 'doc.publish'), false);
+  assert.equal(can(person('reviewer'), 'doc.review'), true);
+  assert.equal(can(person('publisher'), 'compliance.remind'), true);
+  assert.equal(can(person('publisher'), 'compliance.signoff'), false);
+  assert.equal(can(person('reader'), 'doc.acknowledge'), true);
+  assert.equal(can(person('admin', { active: false }), 'doc.create'), false);
+  assert.equal(can(person('admin', { platform: true }), 'doc.create'), false);
+});
+
+test('custom roles, edited built-in roles and extra permissions all feed into what a person can do', () => {
+  const custom: RoleDef = { _id: 'x', companyId: 'one', slug: 'custom-x', name: 'Policy checker', description: '', permissions: ['doc.review', 'audit.view'], system: false };
+  const defs = [...defaultRoles, custom];
+  assert.deepEqual(permissionsFor(['custom-x', 'reader'], defs), ['doc.acknowledge', 'doc.suggest', 'doc.review', 'audit.view'].sort((a, b) => permissions.indexOf(a as never) - permissions.indexOf(b as never)));
+  const editedReader = defs.map((def) => def.slug === 'reader' ? { ...def, permissions: [...def.permissions, 'doc.comment' as const] } : def);
+  assert.equal(can(person('reader', {}, editedReader), 'doc.comment'), true);
+  assert.equal(can(person('reader', { extraPermissions: ['doc.publish'] }), 'doc.publish'), true);
+  assert.equal(can(person('custom-x', {}, defs), 'audit.view'), true);
+  assert.equal(permissionsFor(['no-such-role']).length, 0);
+});
+
+test('nobody can hand out a permission they do not hold', () => {
+  const reviewer = person('reviewer');
+  assert.deepEqual(missingFrom(reviewer, ['doc.review', 'doc.publish', 'users.manage']), ['doc.publish', 'users.manage']);
+  assert.deepEqual(missingFrom(person('admin'), [...permissions]), []);
+  const ctx = (who: Person) => ({ person: who }) as Context;
+  assert.throws(() => chosenRoles(ctx(reviewer), defaultRoles, ['publisher']), /do not hold/);
+  assert.throws(() => chosenRoles(ctx(reviewer), defaultRoles, ['admin']), /do not hold/);
+  assert.deepEqual(chosenRoles(ctx(reviewer), defaultRoles, ['reader', 'reader']), ['reader']);
+  assert.deepEqual(chosenRoles(ctx(person('admin')), defaultRoles, ['admin']), ['admin']);
+  assert.throws(() => chosenRoles(ctx(person('admin')), defaultRoles, ['nope']), /valid role/);
+  assert.throws(() => chosenRoles(ctx(person('admin')), defaultRoles, []), /valid role/);
+  assert.throws(() => chosenPermissions(['doc.create', 'root']), /valid permissions/);
 });

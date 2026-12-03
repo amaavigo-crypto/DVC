@@ -2,7 +2,7 @@
 
 import { AlertTriangle, BellRing, CheckCircle2, Clock, Eye, MessageSquarePlus, X } from 'lucide-react';
 import type { ComponentType } from 'react';
-import { audience, has, type WorkspaceData } from '@/lib/model';
+import { audience, can, type WorkspaceData } from '@/lib/model';
 import { dateLabel } from './ui';
 
 export interface Notice { key: string; Icon: ComponentType<{ size?: number }>; title: string; detail: string; docId?: string; versionId?: string; tab?: string }
@@ -15,15 +15,15 @@ export function notices(data: WorkspaceData): Notice[] {
   const versions = data.versions.filter((version) => live.has(version.documentId));
   for (const version of versions) {
     const doc = live.get(version.documentId)!;
-    if (version.status === 'IN_REVIEW' && has(me, 'reviewer')) list.push({ key: `r${version._id}`, Icon: Eye, title: `Review ${doc.title}`, detail: `v${version.number} was submitted ${dateLabel(version.createdAt)}`, docId: doc._id, versionId: version._id });
-    if (version.status === 'APPROVED' && has(me, 'publisher')) list.push({ key: `p${version._id}`, Icon: CheckCircle2, title: `Publish ${doc.title}`, detail: `v${version.number} is approved`, docId: doc._id, versionId: version._id });
-    if (version.status === 'REVISION_REQUIRED' && has(me, 'author') && (has(me, 'admin') || doc.ownerId === me._id) && version._id === doc.latestId)
+    if (version.status === 'IN_REVIEW' && can(me, 'doc.review')) list.push({ key: `r${version._id}`, Icon: Eye, title: `Review ${doc.title}`, detail: `v${version.number} was submitted ${dateLabel(version.createdAt)}`, docId: doc._id, versionId: version._id });
+    if (version.status === 'APPROVED' && can(me, 'doc.publish')) list.push({ key: `p${version._id}`, Icon: CheckCircle2, title: `Publish ${doc.title}`, detail: `v${version.number} is approved`, docId: doc._id, versionId: version._id });
+    if (version.status === 'REVISION_REQUIRED' && can(me, 'doc.create') && (can(me, 'doc.archive') || doc.ownerId === me._id) && version._id === doc.latestId)
       list.push({ key: `v${version._id}`, Icon: AlertTriangle, title: `Revise ${doc.title}`, detail: version.reviewNote || `v${version.number} needs changes`, docId: doc._id, versionId: version._id });
-    if (version.status === 'PUBLISHED' && version.reviewDueOn && has(me, 'author') && (has(me, 'admin') || doc.ownerId === me._id) &&
+    if (version.status === 'PUBLISHED' && version.reviewDueOn && can(me, 'doc.create') && (can(me, 'doc.archive') || doc.ownerId === me._id) &&
         version.reviewDueOn <= new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10))
       list.push({ key: `d${version._id}`, Icon: Clock, title: `Review due for ${doc.title}`, detail: `Due ${dateLabel(version.reviewDueOn)}`, docId: doc._id, versionId: version._id });
     const open = data.comments.filter((item) => item.versionId === version._id && !item.resolved).length;
-    if (open && has(me, 'author', 'reviewer', 'publisher') && ['IN_REVIEW', 'REVISION_REQUIRED', 'DRAFT'].includes(version.status))
+    if (open && can(me, 'doc.create', 'doc.review', 'doc.publish') && ['IN_REVIEW', 'REVISION_REQUIRED', 'DRAFT'].includes(version.status))
       list.push({ key: `c${version._id}`, Icon: MessageSquarePlus, title: `${open} unresolved comment${open === 1 ? '' : 's'}`, detail: `${doc.title} v${version.number}`, docId: doc._id, versionId: version._id });
   }
   for (const doc of live.values()) {
@@ -32,7 +32,7 @@ export function notices(data: WorkspaceData): Notice[] {
       list.push({ key: `a${version._id}`, Icon: BellRing, title: `Acknowledge ${doc.title}`, detail: `v${version.number} is waiting for your sign-off`, docId: doc._id, versionId: version._id });
   }
   const suggestions = data.suggestions.filter((item) => item.status === 'OPEN').length;
-  if (suggestions && has(me, 'reviewer', 'publisher')) list.push({ key: 'suggestions', Icon: MessageSquarePlus, title: `${suggestions} open suggestion${suggestions === 1 ? '' : 's'}`, detail: 'Accept or decline them', tab: 'suggestions' });
+  if (suggestions && can(me, 'suggestion.review')) list.push({ key: 'suggestions', Icon: MessageSquarePlus, title: `${suggestions} open suggestion${suggestions === 1 ? '' : 's'}`, detail: 'Accept or decline them', tab: 'suggestions' });
   return list;
 }
 

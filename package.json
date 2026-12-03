@@ -15,17 +15,22 @@
     "migrate:firebase": "node --env-file-if-exists=.env.local --import tsx scripts/migrate-firebase.ts"
   },
   "dependencies": {
+    "@tailwindcss/postcss": "^4.3.5",
     "diff": "^8.0.2",
+    "docx": "^9.16.2",
     "docx-preview": "^0.4.1",
     "firebase": "^12.8.0",
     "firebase-admin": "^13.6.0",
+    "jszip": "^3.10.2",
     "lucide-react": "^0.577.0",
     "mongodb": "^6.21.0",
     "next": "^16.1.6",
     "nodemailer": "^8.0.3",
+    "parse5": "^8.1.1",
     "pdf-lib": "^1.17.1",
     "react": "^19.2.4",
-    "react-dom": "^19.2.4"
+    "react-dom": "^19.2.4",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",
