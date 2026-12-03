@@ -9,6 +9,8 @@ import { dateLabel, Empty, findPerson, Modal, StatusBadge } from './ui';
 import { documentFileTypes, type LibraryFile } from '@/lib/library-model';
 import { LibraryPicker } from './file-library';
 import { ReviewPanel } from './review';
+import { AnnotatedViewer } from './annotated';
+import { anchorable, type Anchor } from '@/lib/anchor';
 
 export type Act = <T = Record<string, unknown>>(action: string, data?: Record<string, unknown>) => Promise<T>;
 
@@ -102,16 +104,18 @@ export function UploadDialog({ data, document, source, close, saved }: {
 
 function WordPreview({ url, onError }: { url: string; onError: () => void }) {
   const host = useRef<HTMLDivElement>(null);
+  const failed = useRef(onError);
+  failed.current = onError; // the parent re-renders often; do not re-render the document each time
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         const [{ renderAsync }, blob] = await Promise.all([import('docx-preview'), fetch(url).then((r) => r.blob())]);
         if (!cancelled && host.current) await renderAsync(blob, host.current, undefined, { inWrapper: true, ignoreWidth: true, ignoreHeight: true, breakPages: false });
-      } catch { if (!cancelled) onError(); }
+      } catch { if (!cancelled) failed.current(); }
     })();
     return () => { cancelled = true; };
-  }, [url, onError]);
+  }, [url]);
   return <div ref={host} className="docx-frame" aria-label="Word document preview"/>;
 }
 
@@ -139,6 +143,7 @@ export function DocumentDetail({ data, doc, initialVersionId, close, revision, a
   const staff = can(mine, 'doc.create', 'doc.review', 'doc.publish');
   const thread = version ? data.comments.filter((item) => item.versionId === version._id) : [];
   const unresolved = thread.filter((item) => !item.resolved).length;
+  const earlierOpen = version ? data.comments.filter((item) => !item.resolved && item.documentId === doc._id && (versions.find((v) => v._id === item.versionId)?.sequence ?? Infinity) < version.sequence) : [];
   const activity = data.audit.filter((event) => event.target === doc.code);
 
   function select(next: string) { setChosen(next); setAction(''); setNote(''); setChanges(null); setPreview(null); setCompareId(''); setError(''); }
@@ -211,22 +216,32 @@ export function DocumentDetail({ data, doc, initialVersionId, close, revision, a
       </>}
 
       {tab === 'review' && version && <ReviewPanel data={data} doc={doc} version={version} versions={versions} act={act}
-        fullDocument={<div className="rounded-2xl border border-slate-200 bg-white p-4">
+        fullDocument={anchorable(version.fileName)
+          ? <AnnotatedViewer key={version._id} versionId={version._id} name={version.fileName} kind={wordMime(version) ? 'word' : 'text'}
+              comments={thread} canComment={!doc.archived && can(mine, 'doc.comment')} busy={busy}
+              onAdd={async (anchor: Anchor, body: string) => { await act('comment', { versionId: version._id, body, anchor }); }}
+              onResolve={(commentId, resolved) => run(() => act('resolveComment', { commentId, resolved }))}/>
+          : <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <div className="mb-2 flex items-center justify-between text-xs"><b className="text-slate-900">{version.fileName}</b>
             {canPreview && !preview && <button type="button" className="text-button" disabled={busy} onClick={() => run(() => file(true, version), false)}>Open document</button>}
             {preview && <button type="button" className="text-button" onClick={() => setPreview(null)}>Close document</button>}</div>
           {preview ? (preview.word ? <WordPreview url={preview.url} onError={() => { setPreview(null); setError('This Word file could not be previewed. Download it instead.'); }}/>
             : preview.mime.startsWith('video/') ? <video src={preview.url} controls className="file-preview"/> : <iframe src={preview.url} sandbox="" title={preview.name} className="file-preview"/>)
-            : <p className="m-0 text-xs text-slate-500">{canPreview ? 'Open the document to read the full submitted text.' : 'This file type cannot be previewed here. Download it instead.'}</p>}
+            : <p className="m-0 text-xs text-slate-500">{canPreview ? 'Open the document to read it. Comments on this file type are general; use the Comments tab.' : 'This file type cannot be previewed here. Download it instead.'}</p>}
         </div>}/>}
 
       {tab === 'comments' && version && <>
         <p style={{ color: 'var(--muted)' }}>Review comments on v{version.number}. Resolve them before approval.</p>
         {thread.length ? <div className="flow">{thread.map((item) => <article key={item._id} className={`comment${item.resolved ? ' resolved' : ''}`}>
           <header><strong>{item.authorName}</strong><small>{dateLabel(item.at)}{item.resolved ? ` · Resolved by ${findPerson(data.people, item.resolvedBy || '')}` : ''}</small></header>
+          {item.anchor && <blockquote className="m-0 rounded-lg border-l-4 border-amber-300 bg-amber-50 px-2.5 py-1 text-xs italic">“{item.anchor.quote.length > 200 ? `${item.anchor.quote.slice(0, 200)}…` : item.anchor.quote}”</blockquote>}
           <p>{item.body}</p>
           {!doc.archived && <div><button className="text-button" disabled={busy} onClick={() => run(() => act('resolveComment', { commentId: item._id, resolved: !item.resolved }))}>{item.resolved ? 'Reopen' : 'Mark resolved'}</button></div>}
         </article>)}</div> : <Empty title="No comments on this version"/>}
+        {earlierOpen.length > 0 && <div className="notice"><strong>{earlierOpen.length} unresolved comment{earlierOpen.length === 1 ? '' : 's'} from earlier versions.</strong> Resolve {earlierOpen.length === 1 ? 'it' : 'them'} before this revision can be submitted for review.
+          <ul className="mt-2 list-none space-y-1.5 p-0">{earlierOpen.map((item) => <li key={item._id}><small>v{versions.find((v) => v._id === item.versionId)?.number} · {item.authorName}</small>
+            {item.anchor && <blockquote className="m-0 border-l-4 border-amber-300 pl-2 text-xs italic">“{item.anchor.quote.slice(0, 160)}”</blockquote>}
+            <div>{item.body} <button className="text-button" disabled={busy} onClick={() => run(() => act('resolveComment', { commentId: item._id, resolved: true }))}>Mark resolved</button></div></li>)}</ul></div>}
         {!doc.archived && <form className="flow" onSubmit={(e) => { e.preventDefault(); void run(async () => { await act('comment', { versionId: version._id, body: comment }); setComment(''); }); }}>
           <label><span><MessageSquare size={14} style={{ verticalAlign: '-2px' }}/> Add a comment</span><textarea required rows={3} maxLength={3000} value={comment} onChange={(e) => setComment(e.target.value)}/></label>
           <div className="form-actions"><button className="button primary" disabled={busy || !comment.trim()}>Post comment</button></div></form>}

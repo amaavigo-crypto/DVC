@@ -74,7 +74,7 @@ export interface Version {
   stamped?: boolean;
 }
 export interface Acknowledgement { _id: string; companyId: string; documentId: string; versionId: string; userId: string; at: string; recordedBy?: string }
-export interface Comment { _id: string; companyId: string; documentId: string; versionId: string; authorId: string; authorName: string; body: string; at: string; resolved: boolean; resolvedBy?: string }
+export interface Comment { anchor?: { quote: string; prefix: string; suffix: string }; _id: string; companyId: string; documentId: string; versionId: string; authorId: string; authorName: string; body: string; at: string; resolved: boolean; resolvedBy?: string }
 export interface AuditEvent { _id: string; companyId: string | null; actor: string; action: string; target: string; detail: string; at: string }
 export interface Suggestion { _id: string; companyId: string; documentId: string | null; title: string; body: string; authorId: string; authorName: string; at: string; status: 'OPEN' | 'ACCEPTED' | 'DECLINED'; note?: string }
 

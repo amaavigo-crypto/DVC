@@ -5,6 +5,7 @@ import { HttpError, audit, bucket, id, now, text, transaction, type Context } fr
 import { tenant } from './workspace';
 import { wordText } from './docx';
 import { compareTexts } from './compare';
+import { anchorable, cleanAnchor } from './anchor';
 import { fileNameOf, uploadStream, writeFile } from './files';
 import { stampPdf } from './stamp';
 import { libraryFile } from './file-library';
@@ -152,6 +153,12 @@ export async function transition(ctx: Context, action: WorkflowAction, data: Rec
     const status = nextStatus(ctx.person, doc, version, action);
     if (!status) throw new HttpError(409, 'This action is unavailable for the current version.');
     if (action === 'publish' && version._id !== doc.latestId) throw new HttpError(409, 'Publish the latest revision of this document.');
+    if (action === 'submit') {
+      // A revision that answers a reviewer's request cannot go back for review until their comments are resolved.
+      const earlier = await ctx.db.collection<Version>('versions').find({ documentId: doc._id, companyId: doc.companyId, sequence: { $lt: version.sequence }, status: 'REVISION_REQUIRED' }, { session }).toArray();
+      const open = earlier.length ? await ctx.db.collection<Comment>('comments').countDocuments({ companyId: doc.companyId, versionId: { $in: earlier.map((item) => item._id) }, resolved: false }, { session }) : 0;
+      if (open) throw new HttpError(409, `Resolve the ${open} open reviewer comment${open === 1 ? '' : 's'} on the earlier version before resubmitting.`);
+    }
     const note = text(data.note, 3000, 'Review comments', action === 'reject' || action === 'revise');
     const versions = ctx.db.collection<Version>('versions');
     const documents = ctx.db.collection<DocumentRecord>('documents');
@@ -271,12 +278,15 @@ export async function addComment(ctx: Context, data: Record<string, unknown>) {
   const { doc, version } = await visibleVersion(ctx, text(data.versionId, 100, 'Version'));
   if (doc.archived || !can(ctx.person, 'doc.comment')) throw new HttpError(403, 'You cannot comment on this version.');
   const body = text(data.body, 3000, 'Comment');
+  let anchor: ReturnType<typeof cleanAnchor> = null;
+  try { anchor = cleanAnchor(data.anchor); } catch { throw new HttpError(400, 'Select a passage of the document to comment on.'); }
+  if (anchor && !anchorable(version.fileName)) throw new HttpError(400, 'Comments on a passage are available for Word, text and Markdown files.');
   await transaction(ctx, async (session) => {
     await ctx.db.collection<Comment>('comments').insertOne({
       _id: id(), companyId: doc.companyId, documentId: doc._id, versionId: version._id,
-      authorId: ctx.person._id, authorName: ctx.person.name, body, at: now(), resolved: false,
+      authorId: ctx.person._id, authorName: ctx.person.name, body, at: now(), resolved: false, ...(anchor ? { anchor } : {}),
     }, { session });
-    await audit(ctx, 'COMMENT_ADDED', doc.code, `v${version.number}`, session);
+    await audit(ctx, 'COMMENT_ADDED', doc.code, `v${version.number}${anchor ? ' · on a passage' : ''}`, session);
   });
 }
 

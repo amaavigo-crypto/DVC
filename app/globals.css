@@ -317,3 +317,6 @@ td small { display:block; color:var(--muted); margin-top:.22rem }
 @media(max-width:1000px) { .home-columns { grid-template-columns:1fr } }
 
 }
+
+::highlight(dvc-comment) { background-color: #ffe58a; color: inherit }
+::highlight(dvc-comment-active) { background-color: #cdbcff; color: inherit }
