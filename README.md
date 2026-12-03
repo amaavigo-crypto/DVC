@@ -70,3 +70,12 @@ npm run build
 ```
 
 This repository contains code and an example configuration. Populate environment settings separately for staging and production. Configure Firebase password-reset and invitation email templates, verify upload limits on the hosting platform, and back up the MongoDB database including the GridFS files and chunks before launch.
+
+## Ask DVC assistant
+
+A chat button in the workspace answers questions about documents, versions, reviews, acknowledgements and the file Library. Set `OPENAI_API_KEY` (and optionally `OPENAI_MODEL`, `OPENAI_BASE_URL`, `AI_MONTHLY_CALLS`) to switch it on; without a key the panel says it is not set up.
+
+- The model never touches the database. It can only call fixed tools, each run as the signed-in person with the same visibility rules as the screens. Counts are worked out in code.
+- Document text is searchable from the published version only. It is saved when a version is published (Word, PDF, text, Markdown and editor documents). Scanned PDFs without a text layer and videos cannot be searched. Run `npm run index:text` once to index versions that were published before this feature.
+- Acknowledging, sending a draft for review and sending reminders are prepared as confirmation cards. Nothing changes until the person presses Confirm; a card works once and expires after 30 minutes.
+- One question counts as one call against the company's monthly limit.

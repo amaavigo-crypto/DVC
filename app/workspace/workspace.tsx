@@ -10,6 +10,7 @@ import { audience, can, type WorkspaceData } from '@/lib/model';
 import { CompanyPanel, PlatformPanel } from './admin';
 import { DocumentDetail, Library, UploadDialog, type Act } from './library';
 import { EditorDialog } from './editor';
+import { AskDvc } from './assistant';
 import { FileLibrary } from './file-library';
 import type { LibraryFile } from '@/lib/library-model';
 import { Audit, Compliance, ReviewQueue, Suggestions } from './reports';
@@ -146,5 +147,6 @@ export function Workspace() {
       saved={({ documentId, versionId }) => { setWriting(undefined); setDetail({ id: documentId, versionId }); setTab('library'); void refresh(); }}/>}
     {uploading && <UploadDialog data={data} document={revisionDocument} source={uploading.source} close={() => setUploading(undefined)}
       saved={({ documentId, versionId }) => { setUploading(undefined); setDetail({ id: documentId, versionId }); setTab('library'); void refresh(); }}/>}
+    {!platform && <AskDvc person={data.person} open={(documentId) => open(documentId)} changed={() => void refresh()}/>}
   </div>;
 }

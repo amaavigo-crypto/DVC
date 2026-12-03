@@ -222,7 +222,7 @@ interface Upload { key: string; name: string; progress: number; state: 'waiting'
 
 function UploadPanel({ items, close }: { items: Upload[]; close: () => void }) {
   const active = items.filter((item) => item.state === 'waiting' || item.state === 'uploading').length;
-  return <aside aria-label="Uploads" className="fixed bottom-4 right-4 z-40 w-80 rounded-xl border border-gray-200 bg-white shadow-lg">
+  return <aside aria-label="Uploads" className="fixed bottom-20 right-5 z-40 w-80 rounded-xl border border-gray-200 bg-white shadow-lg">
     <div className="flex items-center justify-between border-b border-gray-100 px-4 py-2.5 text-sm font-semibold"><span>{active ? `Uploading ${active} file${active === 1 ? '' : 's'}` : 'Uploads finished'}</span>
       {!active && <button type="button" className="text-button text-xs" onClick={close}>Dismiss</button>}</div>
     <ul className="m-0 max-h-64 list-none space-y-3 overflow-auto p-4">{items.map((item) => <li key={item.key}>
