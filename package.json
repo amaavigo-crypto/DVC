@@ -11,6 +11,7 @@
     "start": "next start",
     "check": "next typegen && tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "index:text": "node --env-file-if-exists=.env.local --import tsx scripts/index-version-text.ts",
     "bootstrap": "node --env-file-if-exists=.env.local --import tsx scripts/bootstrap.ts",
     "migrate:firebase": "node --env-file-if-exists=.env.local --import tsx scripts/migrate-firebase.ts"
   },
@@ -30,7 +31,8 @@
     "pdf-lib": "^1.17.1",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "tailwindcss": "^4.3.5"
+    "tailwindcss": "^4.3.5",
+    "unpdf": "^2.2.3"
   },
   "devDependencies": {
     "@types/node": "^22.19.0",

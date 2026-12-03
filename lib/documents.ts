@@ -12,6 +12,7 @@ import { stampPdf } from './stamp';
 import { stampDocx } from './stamp-docx';
 import { libraryFile } from './file-library';
 import { documentMime } from './library-model';
+import { indexVersion } from './version-text';
 
 function date(value: unknown, label: string) {
   const val = text(value, 10, label, false);
@@ -219,7 +220,7 @@ export async function transition(ctx: Context, action: WorkflowAction, data: Rec
     }
     await audit(ctx, `VERSION_${status}`, doc.code, `v${version.number}${note ? ` · ${note}` : ''}`, session);
   });
-  if (action === 'publish') await stampPublished(ctx, target);
+  if (action === 'publish') { await indexVersion(ctx.db, tenant(ctx), target); await stampPublished(ctx, target); }
 }
 
 export async function archiveDocument(ctx: Context, data: Record<string, unknown>) {
