@@ -5,3 +5,4 @@ out/
 !.env.example
 *.tsbuildinfo
 next-env.d.ts
+dvc-project-a6b43-firebase-adminsdk-fbsvc-3a8618f045.json
