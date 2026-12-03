@@ -39,7 +39,7 @@ function Directory({ entries, current, change, choose, loading, error, picker = 
   choose: (file: LibraryFile) => void; loading: boolean; error: string; picker?: boolean;
 }) {
   const [query, setQuery] = useState('');
-  const [grid, setGrid] = useState(false);
+  const [grid, setGrid] = useState(true);
   const names = new Map(entries.map((entry) => [entry._id, entry]));
   const path: LibraryEntry[] = [];
   let ancestor = current ? names.get(current) : undefined;

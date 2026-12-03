@@ -162,8 +162,6 @@ td small { display:block; color:var(--muted); margin-top:.22rem }
 .simple-list { list-style:none; margin:0; padding:0 }
 .simple-list li { padding:13px 20px; display:flex; align-items:center; justify-content:space-between; gap:.8rem }
 .simple-list li+li { border-top:1px solid #F3F4F6 }
-.workspace-footer { font-size:.84rem; color:var(--muted); margin-top:1rem; border-top:1px solid var(--border); padding-top:1rem }
-.workspace-footer span { margin-inline:.3rem }
 @media(max-width:850px) {
   .app-shell { display:block }
   .sidebar { position:static; height:auto; padding:.85rem 1rem; gap:.6rem }

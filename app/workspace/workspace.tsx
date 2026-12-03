@@ -15,7 +15,7 @@ import type { LibraryFile } from '@/lib/library-model';
 import { Audit, Compliance, ReviewQueue, Suggestions } from './reports';
 import { MyPolicies, StaffHome } from './dashboard';
 import { NotificationDrawer, notices } from './notifications';
-import { dateLabel, short } from './ui';
+import { short } from './ui';
 
 const tabs = [
   { id: 'home', label: 'Overview', Icon: LayoutDashboard, subtitle: '' },
@@ -135,7 +135,6 @@ export function Workspace() {
           {tab === 'suggestions' && <Suggestions data={data} act={act}/>}
           {tab === 'audit' && canAudit && <Audit data={data}/>}
           {tab === 'settings' && canAdmin && <CompanyPanel data={data} act={act}/>}
-          <footer className="workspace-footer">Document Version Control <span>·</span> {dateLabel(new Date().toISOString())}</footer>
         </>}
       </main>
     </div>
